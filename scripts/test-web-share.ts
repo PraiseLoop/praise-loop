@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import {
   confirmShared,
   declineShared,
+  DESKTOP_HINT,
   fallbackCopy,
   fallbackDownload,
   FALLBACK_HINT,
+  isDesktopDevice,
   markShared,
   PASTE_HINT,
+  prepareDesktop,
   prepareShare,
   SHARED_HINT,
   type MarkSharedResult,
@@ -32,6 +35,7 @@ const image: ShareImage = { blob: new Blob(["png"], { type: "image/png" }), file
 function harness(overrides: Partial<WebShareDeps> = {}) {
   const calls: string[] = [];
   const base: WebShareDeps = {
+    isDesktop: () => false,
     canShare: () => true,
     loadImage: async item => { calls.push(`load:${item.id}`); return image; },
     copyCaption: async text => { calls.push(`copy:${text}`); },
@@ -58,6 +62,16 @@ function main() {
   assert.match(PASTE_HINT, /instagram/i);
   assert.match(SHARED_HINT, /paste/i);
   assert.match(FALLBACK_HINT, /download/i);
+  assert.match(DESKTOP_HINT, /saves the image and copies the caption/i);
+
+  // The device choice: only a fine pointer with zero touch points is a
+  // computer. Missing signals mean unsure, which keeps the phone share flow.
+  assert.equal(isDesktopDevice({ coarsePointer: false, touchPoints: 0 }), true);
+  assert.equal(isDesktopDevice({ coarsePointer: true, touchPoints: 0 }), false);
+  assert.equal(isDesktopDevice({ coarsePointer: false, touchPoints: 1 }), false);
+  assert.equal(isDesktopDevice({ coarsePointer: null, touchPoints: 0 }), false);
+  assert.equal(isDesktopDevice({ coarsePointer: false, touchPoints: null }), false);
+  assert.equal(isDesktopDevice({ coarsePointer: null, touchPoints: null }), false);
 
   void (async () => {
     // Supported: load the prefetched image, copy the caption, open the sheet,
@@ -74,6 +88,50 @@ function main() {
       const { state, calls } = await prepared({ canShare: () => false });
       assert.deepEqual(state, { step: "fallback", draft });
       assert.deepEqual(calls, []);
+    }
+
+    // Desktop (#311): even when file sharing is supported, skip the sheet.
+    // Save the image, copy the caption and go straight to the question.
+    {
+      const { state, calls } = await (async () => {
+        const h = harness({ isDesktop: () => true });
+        return { state: await prepareShare(draft, h.deps), calls: h.calls };
+      })();
+      assert.deepEqual(state, { step: "confirm", draft, desktop: true });
+      assert.deepEqual(calls, ["copy:Thanks for saying so.", "download:12"], "copy first, while the click still allows a clipboard write");
+    }
+
+    // Desktop copy fails: no download, no confirmation, caption error.
+    {
+      const h = harness({ copyCaption: async () => { throw new Error("clipboard"); } });
+      assert.deepEqual(await prepareDesktop(draft, h.deps), { step: "error", message: "Couldn't copy the caption to the clipboard." });
+      assert.deepEqual(h.calls, []);
+    }
+
+    // Desktop copy succeeds, download fails: no confirmation.
+    {
+      const h = harness({ downloadImage: async () => { throw new Error("offline"); } });
+      assert.deepEqual(await prepareDesktop(draft, h.deps), { step: "error", message: "Couldn't download the image. Try again." });
+      assert.deepEqual(h.calls, ["copy:Thanks for saying so."]);
+    }
+
+    // Desktop has no image to save, just like the phone flow.
+    {
+      const h = harness({ isDesktop: () => true });
+      assert.deepEqual(await prepareShare({ ...draft, image_path: null }, h.deps), { step: "error", message: "This post has no image to share yet." });
+      assert.deepEqual(h.calls, []);
+    }
+
+    // The desktop question uses the same yes/no recording as the phone.
+    {
+      const yes = harness();
+      const confirm: WebShareState = { step: "confirm", draft, desktop: true };
+      assert.deepEqual(await confirmShared(confirm, yes.deps), { step: "done", draft: { ...draft, status: "shared", version: 4 } });
+      assert.deepEqual(yes.calls, ["mark:12"]);
+      const no = harness();
+      assert.deepEqual(declineShared(), { step: "idle" });
+      assert.deepEqual(await confirmShared({ step: "idle" }, no.deps), { step: "idle" });
+      assert.deepEqual(no.calls, []);
     }
 
     // A draft without an image can never be posted, on either path.

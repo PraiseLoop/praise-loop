@@ -6,9 +6,11 @@ import { postingView } from "../../lib/posting/postingView";
 import {
   confirmShared,
   declineShared,
+  DESKTOP_HINT,
   fallbackCopy,
   fallbackDownload,
   FALLBACK_HINT,
+  isDesktopDevice,
   markShared,
   PASTE_HINT,
   prepareShare,
@@ -98,6 +100,10 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
   // renders so the Post button can call navigator.share immediately on click;
   // iOS Safari rejects a share that happens after a long await.
   const [shareSupported, setShareSupported] = useState<boolean | null>(null);
+  // #311: a coarse pointer with no touch points is a computer. Unknown signals
+  // keep the phone share flow, so the card waits for detection before showing
+  // either button.
+  const [desktop, setDesktop] = useState<boolean | null>(null);
   const [shareState, setShareState] = useState<WebShareState>({ step: "idle" });
   const [shareImage, setShareImage] = useState<ShareImage | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
@@ -118,7 +124,13 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
   }, []);
 
   useEffect(() => {
-    if (!shareSupported || stage !== "approved" || !draft.image_path) {
+    const coarse = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)").matches : null;
+    const touchPoints = typeof navigator !== "undefined" && typeof navigator.maxTouchPoints === "number" ? navigator.maxTouchPoints : null;
+    setDesktop(isDesktopDevice({ coarsePointer: coarse, touchPoints }));
+  }, []);
+
+  useEffect(() => {
+    if (desktop || !shareSupported || stage !== "approved" || !draft.image_path) {
       setShareImage(null);
       setImageLoading(false);
       return;
@@ -134,13 +146,14 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
       .catch(() => { if (!cancelled) setShareImage(null); })
       .finally(() => { if (!cancelled) setImageLoading(false); });
     return () => { cancelled = true; };
-  }, [shareSupported, stage, draft.id, draft.image_path, draft.version, prefetchAttempt]);
+  }, [desktop, shareSupported, stage, draft.id, draft.image_path, draft.version, prefetchAttempt]);
 
   // A version change means the draft moved on (or was edited elsewhere): the
   // confirmation question is about the old version, so start over.
   useEffect(() => { setShareState({ step: "idle" }); }, [draft.version, draft.status]);
 
   const shareDeps: WebShareDeps = {
+    isDesktop: () => desktop === true,
     canShare: () => shareSupported === true,
     loadImage: async () => {
       if (!shareImage) throw new Error("image not ready");
@@ -281,12 +294,20 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
           </div>
         ) : null}
 
-        {stage === "approved" && shareSupported !== null ? (
+        {stage === "approved" && shareSupported !== null && desktop !== null ? (
           <div role="group" aria-label="Post this draft">
             {shareState.step === "confirm" ? (
               <>
+                {shareState.desktop ? (
+                  <p className="pl-small" role="status">
+                    Image saved and caption copied. Post it in{" "}
+                    <a href="https://business.facebook.com/" target="_blank" rel="noreferrer">Meta Business Suite</a>{" "}
+                    or on <a href="https://www.instagram.com/" target="_blank" rel="noreferrer">instagram.com</a>.
+                  </p>
+                ) : (
+                  <p className="pl-small pl-muted">{SHARED_HINT}</p>
+                )}
                 <p className="pl-caption-text"><strong>Did you post it?</strong></p>
-                <p className="pl-small pl-muted">{SHARED_HINT}</p>
                 <div className="pl-card-actions">
                   <button type="button" className="pl-btn pl-btn-primary pl-grow" disabled={busy || sharing} onClick={() => void answerPosted()}>Yes, I posted it</button>
                   <button type="button" className="pl-btn" disabled={busy || sharing} onClick={() => setShareState(declineShared())}>No, not yet</button>
@@ -294,12 +315,14 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
               </>
             ) : (
               <>
-                <p className="pl-small pl-muted">{shareSupported ? PASTE_HINT : FALLBACK_HINT}</p>
+                <p className="pl-small pl-muted">{desktop ? DESKTOP_HINT : shareSupported ? PASTE_HINT : FALLBACK_HINT}</p>
                 {shareState.step === "error" ? <p className="pl-small pl-error" role="status">{shareState.message}</p> : null}
                 {shareState.step === "fallback" && shareState.notice ? <p className="pl-small" role="status">{shareState.notice}</p> : null}
                 {shareState.step === "done" ? <p className="pl-small" role="status">Marked as posted.</p> : null}
                 <div className="pl-card-actions">
-                  {shareSupported ? (
+                  {desktop ? (
+                    <button type="button" className="pl-btn pl-btn-primary pl-grow" disabled={busy || sharing} onClick={() => void startShare()}>Save image &amp; copy caption</button>
+                  ) : shareSupported ? (
                     <>
                       <button type="button" className="pl-btn pl-btn-primary pl-grow" disabled={busy || sharing || !shareImage} onClick={() => void startShare()}>
                         {imageLoading ? "Getting the image ready…" : "Post"}

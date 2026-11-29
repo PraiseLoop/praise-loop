@@ -194,7 +194,9 @@ Sign-in options: Google, Apple and Microsoft (when configured), email code, emai
 with name editing, plan and usage page, sign-in methods list (link/unlink), password change, sign out
 of all other devices (step-up confirmed, #285), delete account.
 Sharing (web): an approved draft posts through the Web Share API from the approval queue, with the
-same download-and-copy fallback and "Did you post it?" confirmation as the phone (#274).
+same download-and-copy fallback and "Did you post it?" confirmation as the phone (#274). On a
+computer the card skips the share sheet: one Save image & copy caption button, links to Meta Business
+Suite and instagram.com, then the same confirmation (#311).
 
 The web is validated as a phone app used in a browser (#271). At 760px and below the sidebar becomes
 a top bar plus a fixed bottom tab bar; every owner page must fit 360×800 and 390×844 without
@@ -271,6 +273,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Email-code, Google, linked methods, profile (web + phone), delete account | shipped | #149–#151, #156, #157, #93 |
 | Invite-only sign-up (pilot gate) | shipped; production sets `SIGNUP_MODE=invite` | #195 |
 | Phone queue, detail, share sheet, Save to Photos, new version | shipped; device runs pending | #86, #87 |
+| Web share sheet and desktop save+copy with Meta/instagram links | shipped; desktop device check pending | #274, #311 |
 | Demo owner picker, dev seeder | shipped | #129, #154 |
 | Brand voice from a website (Pro) | shipped | #97 |
 | Microsoft sign-in | shipped; never run live | #158 |

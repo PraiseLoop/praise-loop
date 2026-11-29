@@ -486,35 +486,47 @@ stopping writes first; retain audit events, revision columns, and immutable medi
 
 ## Posting from the web approval queue (#274)
 
-An approved draft on the web approval queue can be posted from the phone's browser
-without the phone app or a Meta integration. The rules mirror the phone
+An approved draft on the web approval queue can be posted from a browser without
+the phone app or a Meta integration. The rules mirror the phone
 share flow (#87); the pure module is `lib/posting/webShare.ts` and the card wiring
 is in `app/approval/PostCard.tsx`.
 
-- **Share supported.** When `navigator.canShare({ files })` is true, the card
+- **Phone share sheet.** When `navigator.canShare({ files })` is true, the card
   prefetches the owner-protected PNG from `/api/media/<name>` as it renders, then
   **Post** copies the caption and calls `navigator.share({ files })` directly from
   the click. The prefetch matters: iOS Safari rejects a share made after a long
   await because the tap's user activation has expired. The hint says "Caption
   copied — paste it in Instagram" because Instagram ignores caption text from
   another app; the browser sends the image only.
-- **Fallback.** When file sharing is unavailable (most desktop browsers), the card
-  shows **Download image**, **Copy caption** and **Mark as posted** instead. The
-  fallback uses the same owner-protected media route; nothing is made public.
-- **Confirm.** After the sheet closes, the owner answers "Did you post it?". Yes
+- **Desktop (#311).** A computer is a fine pointer with no touch points; if either
+  signal is missing, the phone flow wins. The card skips the share sheet even when
+  file sharing is supported (the macOS system menu has no Instagram or Facebook
+  target). Its one primary button, **Save image & copy caption**, downloads the PNG,
+  copies the caption and shows "Image saved and caption copied. Post it in Meta
+  Business Suite or on instagram.com." with links to
+  https://business.facebook.com/ and https://www.instagram.com/. Both open in a
+  new tab with `rel=noreferrer`. Meta has no URL that opens a prefilled post, so
+  the owner does the last step.
+- **Fallback.** On a phone or tablet without file sharing, the card shows
+  **Download image**, **Copy caption** and **Mark as posted** instead. The fallback
+  uses the same owner-protected media route; nothing is made public.
+- **Confirm.** After the sheet closes or the desktop save+copy finishes, the owner
+  answers "Did you post it?". Yes
   sends the card's `version` to the existing `POST /api/drafts/status` with
   `status: "shared"`; a 409 reloads the queue with the existing "changed
   somewhere else" message. No records nothing, and a dismissed sheet (`AbortError`)
   returns to idle without asking. Posting is never inferred from the share result;
   the server keeps `shared` as owner-reported (`owner_shared` audit event), never
   verified.
-- **Tests.** `scripts/test-web-share.ts` covers supported and unsupported sharing,
-  image-load and clipboard failures, a cancelled share, yes/no, the fallback
-  actions and a version conflict.
-  `scripts/test-web-share-browser.ts` forces the fallback in Chromium, checks the
-  caption actually reaches the clipboard, downloads the image, then marks the
-  draft shared and checks the database and audit event. No external provider is
-  called.
+- **Tests.** `scripts/test-web-share.ts` covers the device choice (including
+  unsure signals), supported and unsupported sharing, the desktop download/copy
+  and their failures, image-load and clipboard failures, a cancelled share,
+  yes/no, the fallback actions and a version conflict.
+  `scripts/test-web-share-browser.ts` walks the phone fallback in Chromium, then
+  a desktop context where file sharing is available: it checks no share sheet
+  opens, the image downloads, the caption reaches the clipboard, the links and
+  question appear, and "Yes, I posted it" records the database and audit event.
+  No external provider is called.
 - **Manual check still pending:** posting on iPhone Safari and Android Chrome
   with Instagram and Facebook installed, recording what each app does with the
   image and caption. Mark it not run until the owner does it.
