@@ -30,9 +30,9 @@ it and approved posts wait in the approval queue.
    Save & exit opens the approval queue instead of resuming the wizard.
 4. Open the actual owner-protected images and captions. “Usable previews” appears
    only after each image loads. Review in approval selects the saved business;
-   the owner decides what to edit/approve. An optional card links to Connections
-   to connect Instagram/Facebook; real publishing needs a Meta target or a Buffer
-   channel (#234/#29), but onboarding never requires either.
+   the owner decides what to edit/approve. A card explains that owners post approved drafts
+   from the share sheet; automatic posting is not available yet (#263), so onboarding asks for
+   no connection.
 
 Saved steps resume from owner-scoped database records and the business URL. A
 sessionStorage UUID only deduplicates initial business creation; no review text,
@@ -123,8 +123,8 @@ Run migration 010, configure owner login ([auth.md](auth.md)), and ensure the du
 
 1. Owner sets weekly posting slots (weekday + local time) on the Schedule page. Times are stored in business timezone.
 2. On confirm, the system proposes the next 5 available UTC slots (skipping occupied) using business timezone with correct DST resolution.
-3. Each selected approved draft gets a durable `queued` claim on a specific UTC instant and becomes `scheduled`, with the provider fixed on the claim. **Nothing is sent to any provider at this point.** The business needs a usable target: a Meta Page/Instagram target, or a connected Buffer channel that can post by itself (a Facebook Page or a Business/Creator Instagram). Meta wins when both exist.
-4. When the time comes the worker sends the post to that provider ([Posting through Buffer](#posting-through-buffer-29-part-3), [Direct Meta publishing](#direct-meta-publishing-234)). Only a verified provider result makes the draft `published`.
+3. Each selected approved draft gets a durable `queued` claim on a specific UTC instant and becomes `scheduled`, with the provider fixed on the claim. **Nothing is sent to any provider at this point.** The business needs a Meta Page/Instagram target; without one the assignment is refused.
+4. When the time comes the worker sends the post to Meta ([Direct Meta publishing](#direct-meta-publishing-234)). Only a verified provider result makes the draft `published`.
 5. Before that time the owner can cancel (`POST /api/posting-slots/cancel`), which frees the slot and returns the draft to `approved`.
 
 ### DST handling
@@ -139,10 +139,10 @@ Run migration 010, configure owner login ([auth.md](auth.md)), and ensure the du
 - `proposeSlots` returns future UTC instants matching the configured weekdays/times.
 - `assignSlots` enforces ownership, draft completeness (caption + available image), version match, and slot availability.
 - Concurrent assignment to the same slot is prevented by unique claim.
-- With `BUFFER_POSTING_MODE=off` (the default) assigning returns 503 and nothing is persisted.
+- With `POSTING_MODE=off` (the default) assigning returns 503 and nothing is persisted.
 - A Free or expired plan is refused with 403 and nothing is persisted; an expired plan reads as Free.
 - A missing channel, a needs-reconnect connection or a personal Instagram channel is refused with a plain reason.
-- A reserved slot makes no network call; only the worker talks to Buffer.
+- A reserved slot makes no network call; only the worker talks to Meta.
 
 ### Tests
 
@@ -153,7 +153,7 @@ Run migration 010, configure owner login ([auth.md](auth.md)), and ensure the du
 ### Boundaries
 
 - No automatic scheduling; owner explicitly confirms each batch.
-- Posting requires `BUFFER_POSTING_MODE` to be `draft` or `live` (see below). Without it, assign returns 503.
+- Posting requires `POSTING_MODE` to be `draft` or `live` (see below). Without it, assign returns 503.
 - A post can be cancelled only while it is still `queued`. Once it has been handed to a provider, manage it there.
 - Maximum 5 slots per weekly batch (MVP limit).
 
@@ -161,86 +161,32 @@ Run migration 010, configure owner login ([auth.md](auth.md)), and ensure the du
 
 Stop writes, retain `posting_slot_claims` and `businesses.posting_slots`. Migration 010 is additive.
 
-## Posting through Buffer (#29 part 3)
-
-The worker (`lib/services/bufferPosting.ts`, called every tick from `worker/index.ts`) sends an
-approved, scheduled post to the owner's own Buffer channel when its time comes, then watches Buffer
-until it reports the result. The schedule lives in PraiseLoop; Buffer's own queue is never used.
-
-**The gate: `BUFFER_POSTING_MODE`** (web and worker). `off` is the default and what every unknown value
-means: the worker never calls Buffer, and assigning a slot answers 503. `draft` sends the post to Buffer
-as a **draft** (`saveToDraft`), so nothing is published; the post returns to `approved` and the claim
-ends as `drafted`. `live` publishes. An owner who confirms a slot is explicitly authorizing that one post
-for that time ([decisions.md](decisions.md)).
-
-**Automatic posting is paid (#216).** The `automaticPosting` plan limit is false on Free and true on Pro
-and Business; the effective plan is read through `entitlementsFor`, so an expired plan counts as Free.
-The server refuses a Free or expired owner when connecting Buffer, choosing a channel, and confirming a
-post for a slot, and the worker checks again under the claim lock immediately before it sends. A post
-already `queued` when the plan lapses is not sent and not resubmitted: it ends `error`/`failed` with
-`plan_required`, and the approval card and schedule show "Automatic posting is included in Pro and
-Business. This post wasn't sent." Free owners keep the phone share sheet and image download, and approval
-is still required on every plan.
-
-Claim states (`posting_slot_claims.state`): `queued` (waiting, nothing sent) → `submitting` (committed
-before the call) → `submitted` (Buffer accepted it; we poll) → `sent` (Buffer said so; draft becomes
-`published`). Other ends: `drafted` (draft mode), `error` (Buffer said so, rejected it, the plan no longer
-includes automatic posting, or the connection needs reconnecting), `missed` (the worker was down more than
-2 hours past the due time; never sent late),
-`unknown` (outcome unproven: a timeout after sending, a crash mid-call, or no final status after 14 checks).
-**An `unknown` post is never resubmitted**, because Buffer does not deduplicate.
-
-At submit time, under the claim's lock, everything is re-checked: the draft is still scheduled with a
-valid image, the owner's effective plan still includes automatic posting, the connection is active, the
-business still has a channel, and it is not a personal Instagram. A failed check ends the claim as `error`
-without calling Buffer.
-
-**Public image links.** Buffer fetches the image from a public HTTPS URL, so each submission gets
-`https://<NEXTAUTH_URL host>/api/public-media/<43-character token>.png`. The token is 256 random bits,
-unrelated to the draft id or filename; only its SHA-256 is stored. The route is public but serves an image
-only while its claim is `submitting`, `submitted`, `unknown` or `drafted` and not expired (3 days live,
-1 hour draft), and every miss is the same empty 404. The token is revoked when the post is sent, fails or
-is cancelled, and removed with the draft or account. `NEXTAUTH_URL` must be `https`, or nothing is sent.
-**The `/api/public-media/` path must be reachable from the internet**; on the home dev stack the
-Cloudflare rule that limits `dev.praiseloop.ca` to the home network must also allow that prefix.
-
-**Status checks** use `post(input:{id})` with a backoff of 1, 5, 15 minutes then hourly (Buffer's free plan
-allows 1,000 requests per channel per month), and stop at `sent` or `error`.
-
-### How to test
-
-- `scripts/test-buffer-posting.ts` (gate, every state change, concurrency, lateness, revocation, the public
-  route) and `scripts/test-buffer.ts` (request shape and error mapping) use a scripted fake Buffer. No
-  test can reach Buffer.
-- **First real run:** follow [the supervised draft-mode test](development.md#supervised-draft-mode-posting-test-207)
-  on a test business whose channel is a Business Instagram, with the account owner's agreement.
-  Expect one draft in Buffer and nothing published. Only then consider `live`.
-
 ## Direct Meta publishing (#234)
 
 The same worker and gate can publish an approved, scheduled post straight to the Instagram
-professional account or Facebook Page the owner selected, instead of Buffer. The Connect backend,
+professional account or Facebook Page the owner selected, the only automatic route left after the
+2026-11-27 removal. The Connect backend,
 encrypted Page token, one target per business and the `/connections` setup screen are described in
 [integrations.md](integrations.md#direct-instagram-and-facebook-publishing-234--checked-2026-11-05).
 The live Graph client is **not built**; the production client fails closed with
 `MetaAccessNotApproved`, no live call has been run, and nothing below has been exercised against
-Meta. The posting banner and schedule page use the provider-neutral connected-state rule so a Meta
-target counts exactly like a Buffer connection.
+Meta. With no app credentials the posting banner says automatic posting is unavailable and points
+at the phone share sheet rather than asking for a connection.
 
-- **Gate and plan.** `BUFFER_POSTING_MODE` is still the shared gate (`off`/`draft`/`live`, default
-  `off`), exposed provider-neutrally as `automaticPostingMode`. Scheduling and the worker both check
+- **Gate and plan.** `POSTING_MODE` is the shared gate (`off`/`draft`/`live`, default `off`);
+  `BUFFER_POSTING_MODE` is read only as a fallback for existing deployments. Scheduling and the worker check
   `automaticPosting`, so Free and expired owners are refused with no provider call. `off` makes no
   provider call. Meta has no draft post type, so in `draft` mode the preflight runs but no container
   is created and nothing is published; the draft returns to `approved` and the claim is `drafted`.
-- **Provider choice.** Meta wins over Buffer for a business with both. The provider is written on the
-  claim when the owner schedules, so later changes do not reroute a confirmed post; a business with
-  neither fails closed. The rule is in `lib/services/postingGate.ts`.
+- **Provider choice.** Direct Meta publishing is the only automatic route. The provider is written
+  on the claim when the owner schedules, so later changes do not reroute a confirmed post; a
+  business without a target fails closed. The rule is in `lib/services/postingGate.ts`.
 - **Instagram.** Create a media container, commit its id to the claim, then publish. If the worker
   dies between those steps, the next tick reads the container status: a published container is
   confirmed, a finished one is published with the same id, and an in-progress one is polled later.
   A crash after publish but before recording the receipt is confirmed, never published again.
 - **Facebook Page.** One `photos` call. Meta offers no idempotency key, so an ambiguous outcome is
-  `unknown` and never resubmitted; the owner resolves it like a Buffer `unknown`.
+  `unknown` and never resubmitted; the owner resolves it from Instagram or Facebook.
 - **Retries and errors.** Rate limits (`80002`/`80001`) and transient create errors requeue with a
   backoff and stop after five attempts. A rejected Page token fails visibly once, with no retry loop,
   and marks that Page `needs_reconnect` only if it still holds the token that failed, so a reconnect
@@ -258,22 +204,21 @@ target counts exactly like a Buffer connection.
   `scripts/test-meta.ts` (client contract) cover the state machine, retries, crash recovery,
   duplicate delivery, plan and ownership refusals, gate modes, provider choice, token-aware
   needs-reconnect and the JPEG variant. No test can reach Meta.
-- **Roll back** by setting `BUFFER_POSTING_MODE=off`; queued Meta posts wait and then become
-  `missed`. A Meta target and Buffer channel are independent, so removing the target leaves Buffer
-  posting available for businesses that still have it.
+- **Roll back** by setting `POSTING_MODE=off`; queued Meta posts wait and then become `missed`.
+  A business without a Meta target cannot schedule a post.
 
 ### The Schedule page shows what is lined up (#206)
 
 A post that holds a slot (queued, being sent, sent and waiting, or unconfirmed) stays on the Schedule page as
 a filled tile at its time, with the quote and its real posting status; the tile has Cancel while it is still
 queued, and the two "did it go out?" buttons when it is unconfirmed. Open times are listed beside the filled
-ones. Finished results (posted, saved as a Buffer draft, not posted) appear under "Recently sent". The page
+ones. Finished results (posted, test mode, not posted) appear under "Recently sent". The page
 refreshes every 5 seconds because the worker moves posts along on its own. The rules live in
 `lib/posting/lineup.ts`; the status wording is shared with the Approval cards (`postingView`).
 
 ### How to roll back
 
-Set `BUFFER_POSTING_MODE=off` and redeploy; queued posts wait and are marked `missed` after 2 hours.
+Set `POSTING_MODE=off` and redeploy; queued posts wait and are marked `missed` after 2 hours.
 **Roll back with the gate, not the image.** The migration only adds columns and widens a check, but the
 previous image predates the new claim states: its slot assignment would leave claims it cannot clean up,
 and a claim blocks editing its draft. If an older image must run, delete the `queued` claims and set
@@ -282,77 +227,29 @@ those drafts back to `approved` first.
 ### The "is posting set up?" banner (#205)
 
 The Approval and Schedule pages ask `GET /api/businesses/<id>/posting-setup` (database only, never calls a
-provider) and show one provider-neutral banner for the business: posting switched off, no posting connection
-yet, needs reconnecting, no target chosen, a personal Buffer Instagram account, or a Facebook Page that cannot
-publish. A business with a Meta target **or** a Buffer connection counts as posting-connected, so the page
-never says "nothing connected" when either exists. The provider is chosen with the same
-`selectPostingProvider` helper the scheduler and worker use (Meta wins when both exist), so the banner cannot
-disagree with who would receive a post. Each fixable state links to Connections. In `draft` mode a ready
-business says it is a test (Buffer drafts are saved in Buffer; Meta publishes nothing); in `live` mode a ready
-business shows nothing. The wording lives in `lib/posting/postingSetup.ts`.
+provider) and show one banner for the business: posting switched off, automatic posting unavailable
+(no Meta app configured), no posting connection yet, needs reconnecting, no target chosen, or a
+Facebook Page that cannot publish. The state uses the same `selectPostingProvider` helper the worker
+uses, so the banner cannot disagree with who would receive a post. With Meta unconfigured it offers
+no connection and says to use the share sheet. Each fixable state links to Connections. In `draft`
+mode a ready business says it is a test (nothing is published); in `live` mode a ready business shows
+nothing. The wording lives in `lib/posting/postingSetup.ts`.
 
 ### Not built yet
 
 - The phone app shows nothing about posting yet. On the web the approval cards show the status, let the
   owner cancel a queued post, and let them say whether an `unknown` post went out (recorded as
   owner-reported, never as verified). Still, keep `draft` mode to one supervised test until a real
-  Buffer round trip has been seen.
-- Instagram **Creator** accounts: Buffer's channel `type` has no "creator" value, so a Creator account is
-  allowed only if Buffer reports it as `business`. Unverified; check on the first real channel.
+  Meta round trip has been seen.
+- Instagram **Creator** accounts need a linked professional account on the chosen Page; this is only
+  verified by the owner-approved live test (#263).
 - Channels saved before migration 021 have no recorded type and are refused until chosen again.
-
-## Buffer connections screen (#29 part 2)
-
-A signed-in owner can connect their own Buffer account from `/connections`, reached
-from the profile menu, and choose one Buffer channel for each business. This screen
-does not post, schedule or read media. The Connect backend, OAuth flow and token
-storage are described in [integrations.md](integrations.md). Posting still fails
-closed until the worker submission and reconciliation work is built.
-
-- **Not connected:** the page explains what Buffer is for and offers Connect.
-  `POST /api/buffer/connect` returns the Buffer authorize URL; nothing is posted
-  without approval. With Buffer unset on the server the route answers 503 and the
-  page says so instead of navigating. Automatic posting is paid (#216): a Free or
-  expired plan gets 403 and a plain sentence saying it is included in Pro and
-  Business, and no OAuth state or Buffer call is made.
-- **Callback outcome:** `/connections?buffer=<code>` shows a fixed sentence for
-  `connected`, `denied`, `expired`, `failed`, `not_configured` or `plan_required`,
-  then removes the parameter with `history.replaceState`. Unknown codes show
-  nothing, and the text never comes from the URL.
-- **Connected and active:** `GET /api/buffer/connection` supplies the status and
-  channel list. Each business shows its saved channel from
-  `GET /api/businesses/:id/buffer-channel`; changing it uses `PUT` and "No channel"
-  uses `DELETE`. A personal Instagram channel (`service=instagram`, `type` not
-  `business`) stays listed with a note that Buffer can only remind the owner to
-  post. Route error codes map to plain sentences, and `needs_reconnect` or
-  `connection_changed` reloads the screen.
-- **Reconnect / disconnect:** `needs_reconnect` offers Reconnect and hides the
-  channel picker. Disconnect asks "Are you sure?" inline, then deletes PraiseLoop's
-  saved tokens. Removing PraiseLoop from the Buffer account itself is done in
-  Buffer's settings, because Buffer exposes no revoke endpoint.
-- **Out-of-order guard:** each business tracks a request counter, so a late
-  response for an older channel choice cannot overwrite a newer one.
-
-Tests: `scripts/test-buffer-connections-view.ts` covers the pure wording, state and
-guard rules. `scripts/test-buffer-connections-browser.ts` starts the production
-build, signs in a synthetic owner, checks the not-connected state, the 503 connect
-message, browser removal of `?buffer=` codes including an unknown one, and the
-profile menu link. It sets an empty Buffer client id, so no Buffer call is
-possible. Run it with
-`TEST_BROWSER=1 TEST_DATABASE_URL=postgres://... TEST_REDIS_URL=redis://... npx ts-node scripts/test-buffer-connections-browser.ts`
-after `npm run build`; it needs Chromium (`CHROMIUM_PATH`). `npm test` also runs
-the pure suite.
-
-Rollback: stop using the screen and leave `buffer_connections` and
-`business_buffer_channels` in place; the backend and migrations are unchanged by
-this part. Removing the profile menu entry hides the page, and disconnecting from
-the page deletes only PraiseLoop's stored tokens.
 
 ## Meta publishing setup and direct publishing (#234)
 
 The OAuth connect/disconnect backend for direct Instagram and Facebook Page publishing exists, and
 worker publishing is built and tested with a fake client. The setup screen is built on `/connections`;
-Buffer stays available and keeps working unchanged. The live Graph client and the owner-approved live
+Buffer was removed on 2026-11-27. The live Graph client and the owner-approved live
 connect/publish test are **not built/run** — they need the owner's approved Meta app, Business
 Verification and App Review. No Meta request is possible in tests or browser fixtures.
 The feasibility findings, permissions, token lifetimes and owner setup are in
@@ -379,7 +276,7 @@ the decision is in [decisions.md](decisions.md).
   different account. A reconnect that returns no Pages reports `no_pages` and leaves a working
   connection alone. A rejected Page token marks that Page `needs_reconnect` only if it still holds
   the token that failed, so a reconnect during the request is not overwritten.
-- **Setup screen (`/connections`).** A Meta section sits beside the Buffer section. When the server
+- **Setup screen (`/connections`).** The page shows the Meta section. When the server
   has no `META_APP_ID`/`META_APP_SECRET`/encryption key it shows an honest "Not available yet" state
   with no Connect button (fail closed). Otherwise it offers Connect through the existing
   `POST /api/meta/connect`, shows `needs_reconnect` from the connection status, and after connecting
@@ -403,8 +300,8 @@ the decision is in [decisions.md](decisions.md).
   `scripts/test-meta.ts` covers the stub/fake publishing adapter; `scripts/test-meta-publish.ts`
   covers the worker. All are in `npm test`; no test can reach Meta.
 - **Rollback:** stop calling the routes and leave the tables in place. Disconnecting deletes only
-  PraiseLoop's stored Meta tokens; a business with a Buffer channel keeps Buffer. Removing the app
-  in Facebook settings is the owner's side. The live connect/publish test has **not** been run.
+  PraiseLoop's stored Meta tokens. Removing the app in Facebook settings is the owner's side. The
+  live connect/publish test has **not** been run.
 
 ## Quote-card rendering
 
@@ -590,7 +487,7 @@ stopping writes first; retain audit events, revision columns, and immutable medi
 ## Posting from the web approval queue (#274)
 
 An approved draft on the web approval queue can be posted from the phone's browser
-without the phone app, Buffer or a Meta integration. The rules mirror the phone
+without the phone app or a Meta integration. The rules mirror the phone
 share flow (#87); the pure module is `lib/posting/webShare.ts` and the card wiring
 is in `app/approval/PostCard.tsx`.
 
@@ -640,7 +537,7 @@ is what lets the plan limit "more than one business".
 | Drafts per business per week | 1 | 5 | 5 |
 | Quote-card designs | 1 (Classic) | 4 | 4 |
 | Image watermark | Yes | No | No |
-| Automatic posting (Buffer or Instagram/Facebook) | No | Yes | Yes |
+| Automatic posting (planned, #263) | No | Yes | Yes |
 | Google review sync | No | Yes | Yes |
 | AI review replies | No | Planned | Planned |
 | Brand voice from your website | No | Yes | Yes |
@@ -677,7 +574,7 @@ The limits live in `lib/services/entitlements.ts` and are enforced on the server
 - **Automatic posting** is the paid limit `automaticPosting` (`false` on Free,
   `true` on Pro and Business). The server reads the effective plan through
   `entitlementsFor`, so an expired plan counts as Free. It is enforced when
-  starting or completing a Buffer or Meta connection, choosing a Buffer channel
+  starting or completing a Meta connection
   or Meta target, confirming a post for a slot, and again in the worker
   immediately before it sends. A post already queued when a plan lapses is not sent and not
   resubmitted: it ends `error`/`failed` with the `plan_required` reason, and the

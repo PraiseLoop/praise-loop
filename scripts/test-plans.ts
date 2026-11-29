@@ -22,6 +22,8 @@ assert.deepEqual(
 assert.ok(includesKey(SHIPPED_LIMITS, "templates"), "templates are compared now that several designs exist and the limit is enforced (#230)");
 assert.ok(includesKey(SHIPPED_LIMITS, "reviewSync"), "Google review sync is shipped and enforced in the worker (#46)");
 assert.ok(includesKey(PLANNED_LIMITS, "aiReplies"), "AI replies still have no feature behind them (#96)");
+assert.ok(includesKey(PLANNED_LIMITS, "automaticPosting"), "automatic posting waits on Meta verification/App Review (#263)");
+assert.equal(includesKey(SHIPPED_LIMITS, "automaticPosting"), false, "do not sell automatic posting while it cannot be offered");
 assert.deepEqual(PLAN_ROWS.map(row => row.key).sort(), [...SHIPPED_LIMITS, ...PLANNED_LIMITS].sort(), "only shipped and planned limits get a comparison row");
 assert.deepEqual(PLAN_ORDER, ["free", "pro", "business"]);
 assert.equal(PLAN_LIMITS.pro.businesses, 1, "Pro keeps one business; several move to Business");
@@ -36,7 +38,7 @@ assert.deepEqual(rows.map(row => ({ label: row.label, free: row.values.free, pro
   { label: "Posts each week, per business", free: "1 post", pro: "5 posts", business: "5 posts" },
   { label: "Quote-card designs", free: "1 design", pro: "4 designs", business: "4 designs" },
   { label: "Watermark on images", free: "Small PraiseLoop watermark", pro: "No watermark", business: "No watermark" },
-  { label: "Automatic posting", free: "Not included", pro: "Instagram and Facebook, with your approval", business: "Instagram and Facebook, with your approval" },
+  { label: "Automatic posting", free: "Not included", pro: "Planned — not available yet", business: "Planned — not available yet" },
   { label: "Google review sync", free: "Not included", pro: "Included", business: "Included" },
   { label: "AI review replies", free: "Not included", pro: "Planned — not available yet", business: "Planned — not available yet" },
   { label: "Brand voice", free: "Not included", pro: "Learn from your website", business: "Learn from your website" },
@@ -59,7 +61,7 @@ for (const row of rows) {
 
 // Unshipped features stay honest: the labels and notes must not claim they work.
 assert.deepEqual(planNotes(rows), [
-  "Automatic posting sends an approved post to your connected Instagram or Facebook account at the time you choose. You still approve every post, and nothing posts without that.",
+  "Automatic posting to Instagram and Facebook is planned but not available yet. Until it ships, post approved drafts from your phone with the share sheet.",
   "AI review replies are planned for Pro and Business but are not available yet.",
   "Brand voice learns a short, editable profile from your own public website; nothing is scraped from social accounts."
 ]);
@@ -71,7 +73,9 @@ assert.match(page, /planComparison\(PLAN_LIMITS\)/, "the plans page must render 
 assert.match(page, /planNotes\(/, "the plans page must show the honesty notes");
 assert.match(page, /ProPlanCta/, "the Pro card must offer the web upgrade");
 assert.match(read("app/account/page.tsx"), /\["Google review sync", limits\.reviewSync \? "Included" : "Not included"\]/, "the account page must show review sync as shipped");
+assert.match(read("app/account/page.tsx"), /\["Automatic posting", plannedOrNo\(limits\.automaticPosting\)\]/, "the account page must show automatic posting as planned");
 assert.match(read("mobile/src/queue/planSummary.ts"), /Google review sync: \$\{featureState\(limits\.reviewSync\)\}/, "the phone must show review sync as shipped");
+assert.match(read("mobile/src/queue/planSummary.ts"), /Automatic posting: \$\{plannedState\(limits\.automaticPosting\)\}/, "the phone must show automatic posting as planned");
 assert.doesNotMatch(page, /Upgrade to Business/i, "Business pricing is open (#222), so it has no upgrade button");
 
 // Prices wait for a recorded decision. When docs/decisions.md records pricing, the

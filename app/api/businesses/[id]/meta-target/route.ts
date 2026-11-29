@@ -12,7 +12,7 @@ type BusinessIdContext = { params: Promise<{ id: string }> };
 
 // ownerRoute already checked that the business belongs to the caller; the service
 // re-checks it before writing. Meta Pages are owner-wide and a business selects
-// one of them, exactly like the Buffer channel route.
+// one of them.
 function businessIdFrom(value: string) {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;

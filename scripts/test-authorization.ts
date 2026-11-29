@@ -15,17 +15,18 @@ async function main() {
   // The mobile config route is public by design (#82); the demo sign-in routes answer 404
   // unless a development process enables them, so they are checked separately below.
   // Email sign-in is public by design (#157) and rate-limits instead of requiring a session.
-  // The public image route is public by design (#29): Buffer fetches it with no session, and the
-  // unguessable, time-limited, revocable token in the address is the only credential (scripts/test-buffer-posting.ts).
-  // The Buffer callback is public by design (#29): the browser arrives from Buffer
-  // without a session cookie, and the single-use state row authenticates the completion.
+  // The public image route is public by design (#234): Instagram and Facebook fetch it with no
+  // session, and the unguessable, time-limited, revocable token in the address is the only
+  // credential (scripts/test-meta-publish.ts).
+  // The Meta callback is public by design (#234): the browser arrives from Meta
+  // without a session cookie, and the single-use state plus the owner's session authenticate it.
   // The Google callback is public by design (#46): the browser arrives from Google
   // without a CSRF header, and the single-use state plus the signed-in owner's
   // session (required in the handler) authenticate the completion.
   // Password sign-in is public by design (#159): the phone exchange returns a bearer
   // session, and the web routes live under /api/auth/, which the inventory already
   // excludes like the email-code routes.
-  const publicRoutes = new Set(["app/api/mobile/config/route.ts", "app/api/mobile/session/apple/route.ts", "app/api/mobile/session/microsoft/route.ts", "app/api/mobile/session/password/route.ts", "app/api/mobile/session/dev/route.ts", "app/api/mobile/session/email/route.ts", "app/api/dev/session/route.ts", "app/api/dev/billing/route.ts", "app/api/billing/webhook/route.ts", "app/api/buffer/callback/route.ts", "app/api/meta/callback/route.ts", "app/api/google/callback/route.ts", "app/api/public-media/[name]/route.ts"]);
+  const publicRoutes = new Set(["app/api/mobile/config/route.ts", "app/api/mobile/session/apple/route.ts", "app/api/mobile/session/microsoft/route.ts", "app/api/mobile/session/password/route.ts", "app/api/mobile/session/dev/route.ts", "app/api/mobile/session/email/route.ts", "app/api/dev/session/route.ts", "app/api/dev/billing/route.ts", "app/api/billing/webhook/route.ts", "app/api/meta/callback/route.ts", "app/api/google/callback/route.ts", "app/api/public-media/[name]/route.ts"]);
   for (const file of files("app/api").filter(f => !f.includes("/auth/") && !publicRoutes.has(f))) {
     const route = require(join("..",file));
     const path = "/" + file.replace(/\/route.ts$/, "").replace("[id]", "999999").replace("[name]", "draft-999999.png");

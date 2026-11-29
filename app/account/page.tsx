@@ -14,8 +14,8 @@ import PasswordForm from "./PasswordForm";
 import SignOutOtherDevices from "./SignOutOtherDevices";
 
 const sources = { default: "Default plan", manual: "Set manually or by our team", store: "App store subscription", stripe: "Web subscription" } as const;
-// AI replies (#96) have no feature behind them yet, so a plan that allows them
-// still reads as planned. Google review sync (#46) ships and reads plainly.
+// AI replies (#96) and automatic posting (#263) are not available yet, so plans
+// that allow them still read as planned. Google review sync (#46) ships plainly.
 const plannedOrNo = (value: boolean) => value ? "Planned — not available yet" : "Not included";
 
 type AuthMethod = { provider: string; email: string | null; addedAt: string | null; lastUsedAt: string | null };
@@ -160,7 +160,7 @@ export default function AccountPage() {
     ["Posts per week, per business", String(limits.postsPerWeek)],
     ["Quote-card designs", `${limits.templates} ${limits.templates === 1 ? "design" : "designs"}`],
     ["Watermark on images", limits.watermark ? "Yes" : "No"],
-    ["Automatic posting", limits.automaticPosting ? "Instagram and Facebook, with your approval" : "Not included"],
+    ["Automatic posting", plannedOrNo(limits.automaticPosting)],
     ["Google review sync", limits.reviewSync ? "Included" : "Not included"],
     ["AI review replies", plannedOrNo(limits.aiReplies)],
     ["Brand voice", limits.brandVoice ? "Learn from your website" : "Not included"],

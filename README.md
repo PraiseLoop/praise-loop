@@ -52,7 +52,7 @@ All-containers workflows, configuration, tests and deployment:
 | [docs/decisions.md](docs/decisions.md) | Decision log |
 | [docs/features.md](docs/features.md) | How each shipped feature works, and how to test and roll it back |
 | [docs/auth.md](docs/auth.md) | Owner sign-in, access rules and media privacy |
-| [docs/integrations.md](docs/integrations.md) | Buffer and Google Business Profile feasibility and owner setup |
+| [docs/integrations.md](docs/integrations.md) | Direct Meta publishing (not yet available) and Google Business Profile feasibility and owner setup |
 | [docs/development.md](docs/development.md) | Containers, configuration, migrations, tests, worker, deployment |
 | [docs/pilot.md](docs/pilot.md) | Running the paid pilot |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Team rules and the agent workflow |

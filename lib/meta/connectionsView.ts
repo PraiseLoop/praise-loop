@@ -3,7 +3,22 @@
 // them directly. The server views never carry tokens.
 import { META_CREATE_TASKS } from "../integrations/metaPublishing";
 
-export { createRequestGuard, type RequestGuard } from "../buffer/connectionsView";
+export type RequestGuard = {
+  /** Starts a request and returns its token. */
+  begin(): number;
+  /** True only for the most recently started request. */
+  isLatest(token: number): boolean;
+};
+
+// One guard per business: a late response from an older selection must not
+// overwrite the selection made after it.
+export function createRequestGuard(): RequestGuard {
+  let latest = 0;
+  return {
+    begin: () => ++latest,
+    isLatest: (token: number) => token === latest
+  };
+}
 
 export type MetaTargetKind = "instagram" | "facebook";
 export type MetaPageView = {

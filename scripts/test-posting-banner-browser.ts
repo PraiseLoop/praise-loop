@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { chromium } from "playwright-core";
 import { databaseFixture } from "./db-fixture";
 import { webFixture } from "./web-fixture";
 import { sessionHash } from "../lib/auth-adapter";
 
 // The posting banner on the Approval and Schedule pages follows the real connection (#205).
+// Since the 2026-11-27 provider removal it is Meta-only and fails closed to a
+// "not available" note when the app is unconfigured.
 async function main() {
   if (process.env.TEST_BROWSER !== "1") { console.log("Posting banner browser test skipped: build and set TEST_BROWSER/TEST_DATABASE_URL"); return; }
   await databaseFixture(async (c) => {
@@ -20,9 +23,16 @@ async function main() {
       await page.goto(`${base}${path}`);
       return { browser, page, errors };
     };
+    const configure = () => {
+      process.env.META_APP_ID = "synthetic-app";
+      process.env.META_APP_SECRET = "synthetic-secret";
+      process.env.META_REDIRECT_URI = "https://app.example.invalid/api/meta/callback";
+      process.env.NEXTAUTH_URL = "https://app.example.invalid";
+      process.env.CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+    };
 
     // Gate off (the default): the banner says so and offers nothing to click.
-    delete process.env.BUFFER_POSTING_MODE;
+    delete process.env.POSTING_MODE;
     await webFixture(async (base) => {
       const { browser, page, errors } = await open(base, "/approval");
       try {
@@ -35,8 +45,20 @@ async function main() {
       } finally { await browser.close(); }
     });
 
-    // Draft mode follows the real state, from "not connected" to "ready".
-    process.env.BUFFER_POSTING_MODE = "draft";
+    // Draft mode, Meta unconfigured: no connection is offered and the share sheet is named.
+    process.env.POSTING_MODE = "draft";
+    await webFixture(async (base) => {
+      const { browser, page, errors } = await open(base, "/schedule");
+      try {
+        await page.getByText("Automatic posting isn’t available yet.").waitFor();
+        await page.getByText(/share sheet/).waitFor();
+        assert.equal(await page.locator(".pl-banner a").count(), 0, "nothing to connect without a Meta app");
+        assert.deepEqual(errors, []);
+      } finally { await browser.close(); }
+    });
+
+    // Draft mode, Meta configured: follow the real state to "ready".
+    configure();
     try {
       await webFixture(async (base) => {
         const { browser, page, errors } = await open(base, "/schedule");
@@ -45,23 +67,24 @@ async function main() {
           await page.getByRole("link", { name: "Connect Instagram or Facebook" }).click();
           await page.waitForURL(`${base}/connections`);
 
-          const conn = Number((await c.query("INSERT INTO buffer_connections(owner_id,organization_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope,status) VALUES('banner-owner','org','a','r',now()+interval '1 hour','s','active') RETURNING id")).rows[0].id);
+          await c.query("INSERT INTO meta_connections(owner_id,status) VALUES('banner-owner','active')");
           await page.goto(`${base}/approval`);
           await page.getByText("Choose where this business posts.").waitFor();
 
-          await c.query("INSERT INTO business_buffer_channels(business_id,connection_id,channel_id,channel_name,service,channel_type) VALUES($1,$2,'ch1','Synthetic Co','instagram','business')", [business, conn]);
+          const pageId = Number((await c.query("INSERT INTO meta_pages(connection_id,page_id,name,encrypted_page_token,instagram_business_account_id,tasks,status) VALUES($1,'page-one','Synthetic Co','encrypted','ig-one',ARRAY['CREATE_CONTENT'],'active') RETURNING id")).rows[0].id);
+          await c.query("INSERT INTO business_meta_targets(business_id,meta_page_id,target) VALUES($1,$2,'instagram')", [business, pageId]);
           await page.reload();
-          await page.getByText("Test mode: posts are saved as drafts.").waitFor();
+          await page.getByText("Test mode: nothing is published.").waitFor();
           assert.match(await page.locator(".pl-banner").innerText(), /Synthetic Co/);
           assert.equal(await page.getByText("Posting isn’t connected yet.").count(), 0);
 
-          await c.query("UPDATE buffer_connections SET status='needs_reconnect' WHERE id=$1", [conn]);
+          await c.query("UPDATE meta_pages SET status='needs_reconnect' WHERE id=$1", [pageId]);
           await page.goto(`${base}/schedule`);
-          await page.getByText("Buffer needs to be reconnected.").waitFor();
+          await page.getByText("Instagram or Facebook needs to be reconnected.").waitFor();
           assert.deepEqual(errors, []);
         } finally { await browser.close(); }
       });
-    } finally { delete process.env.BUFFER_POSTING_MODE; }
+    } finally { delete process.env.POSTING_MODE; }
   });
   console.log("Chromium posting banner flow passed");
 }

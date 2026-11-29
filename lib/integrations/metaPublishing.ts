@@ -4,8 +4,8 @@ import type { PostStatusReceipt, SchedulePayload, ScheduleReceipt, SchedulerAdap
 // Feasibility is recorded in docs/integrations.md. The live client is not built:
 // Advanced Access needs Meta App Review and Business Verification, which are
 // owner tasks, so every live call fails closed. The fake adapter follows the
-// Buffer adapter's shape so connection and posting work can land and be tested
-// before access exists.
+// shared SchedulerAdapter shape so connection and posting work can land and be
+// tested before access exists.
 export type MetaTarget = "instagram" | "facebook";
 
 export type MetaPage = {
@@ -268,9 +268,9 @@ type MetaSchedulerOptions = {
 };
 
 /**
- * The same scheduler shape Buffer uses, so the draft lifecycle and approval do
- * not care which provider posts. The connection layer decides the target and the
- * Page; this adapter only translates a due post into one provider call.
+ * The shared SchedulerAdapter shape, so the draft lifecycle and approval do not
+ * care how a post is sent. The connection layer decides the target and the Page;
+ * this adapter only translates a due post into one provider call.
  */
 export class MetaSchedulerAdapter implements SchedulerAdapter {
   constructor(private readonly options: MetaSchedulerOptions) {}

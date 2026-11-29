@@ -4,7 +4,7 @@
 who are about to change it. It summarises and links; the detailed, authoritative text lives in the
 other docs. When you change behaviour, update the detailed doc and the matching line here.
 
-Last reviewed: 2026-11-27 (Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
+Last reviewed: 2026-11-27 (Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
 
 | Doc | What it is the source of truth for |
 | --- | --- |
@@ -15,7 +15,7 @@ Last reviewed: 2026-11-27 (Google Business Profile scheduled review sync in the 
 | [decisions.md](decisions.md) | Dated log of decisions and why (add one for anything architectural) |
 | [mobile-plan.md](mobile-plan.md) | Why the product is mobile-first, phases, plans and pricing |
 | [billing.md](billing.md) | The billing and tiers investigation, subscription data model, Stripe checkout/webhook/portal and order of work |
-| [integrations.md](integrations.md) | Email, Buffer, direct Meta publishing and Google Business Profile feasibility and status |
+| [integrations.md](integrations.md) | Email, direct Meta publishing (not yet available) and Google Business Profile feasibility and status |
 | [development.md](development.md) | Running it locally, env variables, tests, hosting, backups |
 | [android-release.md](android-release.md) | Building the Android APK on a tag for Obtainium |
 | [roadmap.md](roadmap.md) | What is built, what is next in order, owner tasks and blockers. Read it when asked "what's next?" |
@@ -91,7 +91,7 @@ owner shares from the phone and confirms "I posted it" (`shared`).
 ### Draft lifecycle
 
 Statuses: `draft`, `approved`, `shared` (owner-reported, never shown as verified), `scheduled`,
-`published` (both reserved for a real scheduler, #29), `failed`, `archived`.
+`published` (reserved for direct Meta publishing, #234/#263, and not offered yet), `failed`, `archived`.
 
 All owner changes go through `draftMutation` in `lib/services/draftLifecycle.ts`: an optimistic
 `version` check (409 when stale), blocked while generation is active or provider scheduling exists,
@@ -169,8 +169,8 @@ transactional.
   `owner_subscriptions`, and the effective plan is the highest active grant in `PLAN_ORDER` (#219).
   Every change appends to `owner_plan_events`; a provider event only ever writes the subscription
   tables. Free: 1 post/week, the Classic quote-card design, watermark, 1 business, no automatic posting. Pro: 5 posts/week, no
-  watermark, brand voice, automatic posting to Instagram and Facebook (through Buffer or direct
-  publishing), all four quote-card designs, 1 business;
+  watermark, brand voice, an `automaticPosting` entitlement that is planned and not available yet
+  (Meta verification/App Review, #263), all four quote-card designs, 1 business;
   Google review sync ships on paid plans (connect, worker schedule and plan copy all enforce `reviewSync`); AI replies are planned and are not sold until the server enforces them (#218). Business: Pro's features plus 5 businesses. Expired Pro or
   Business falls back to Free without deleting data, so automatic posting is refused and queued
   posts fail closed, and a saved Pro design stays saved but new images render the Classic design.
@@ -234,64 +234,26 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 | Expo push | "posts ready" notifications | built; needs EAS project id, APNs/FCM, a device test |
 | Google OAuth (web) | sign-in | **live and verified** |
 | Google native, Apple, Microsoft | phone sign-in; Apple and Microsoft also on web | built, tested with local keys only, never run live |
-| Buffer | automatic posting for Pro and Business owners with a Business/Creator Instagram or a Facebook Page (#29, #216) | **feasibility spike done 2026-11-01**: live API key works, an app client exists; adapter and encrypted credentials built against mocks only; **Connect backend built (#29 part 1)**: OAuth, encrypted tokens, channel selection; **web Connect screen built (#29 part 2)**: connect/reconnect/disconnect and one channel per business, posting still off; **automatic posting is now paid (#216)**: Free and expired plans are refused on every write path and the worker fails a queued post closed; **worker submission, media-URL policy and the off/draft/live gate built (#29 part 3)**; phone UI **not built**; never run live; see below |
-| Direct Meta publishing | replacement for Buffer (#234) | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client and the owner-approved live connect/publish test **not built/run**; app review and business verification are owner tasks |
+| Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client and the owner-approved live connect/publish test **not built/run**; app review and business verification are owner tasks |
 | Google Business Profile | review sync (#46) | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1`; live REST client, owner connect/location picker/status UI and worker schedule built; paid plans only |
 | Apify | owner's own Google reviews, removable stopgap (#232) | client proven with one live run; full flow tested with the fake adapter only; hidden without `APIFY_TOKEN`; Google can block scraping at any time |
 
-### Buffer (#29): findings and decisions, 2026-11-01
-
-Detail and sources are in the comment on #29 and in [integrations.md](integrations.md).
-
-- **Model.** Each owner has their own free Buffer account, connects their Instagram/Facebook inside
-  Buffer, then connects Buffer to PraiseLoop with OAuth (an *app client*, PKCE). We never front
-  everyone's channels on one Buffer account of ours: the API Terms forbid reselling access.
-  A personal API key is only for tests against our own account. Who is billed for connected channels is
-  inferred (the owner) but not stated in Buffer's docs; confirm with Buffer support.
-- **Instagram.** A Professional (Business/Creator) channel gets automatic posting. A Personal one is
-  notification-based only (the owner finishes the post in Instagram), so it gains nothing over the
-  share sheet and must never be shown as published. `createPost` takes `schedulingType`
-  (`automatic` | `notification`) per post.
-- **Schedule lives in PraiseLoop.** The worker submits an approved post at its due time with
-  `mode: shareNow`; Buffer's own queue is not used. This keeps schedule, cancel and reschedule in our
-  code and keeps an image URL public for minutes, not days. The trade-off is that a worker outage delays
-  or misses a post, so it needs the existing claims, bounded retries and a visible failed state.
-  The adapter now matches (`shareNow`; #29 part 3).
-- **Media.** Buffer has no upload; it fetches a public, direct HTTPS URL that must stay reachable until
-  publication (no signed or expiring URLs). Decision: unguessable per-draft URLs, enabled only while a
-  post is awaiting submission or publication, revoked afterwards, and scoped to approved drafts of the
-  owning business. Private media stays behind `/api/media`. Never make draft filenames public.
-- **Reconciliation.** No webhooks found: poll post status (`draft`, `needs_approval`, `scheduled`,
-  `sending`, `sent`, `error`). `deletePost` and `editPost` exist. Any timeout after submission is
-  ambiguous and must not be retried blindly.
-- **Callback.** `https://dev.praiseloop.ca/api/buffer/callback` (dev, through the `praiseloop-dev`
-  tunnel) and a production URL; Buffer rejects `http://localhost`. The callback needs both a server-stored,
-  single-use, 10-minute `state` and the browser's own session, and the two must name the same owner
-  (otherwise a victim could be tricked into attaching their Buffer account to an attacker's account).
-  The web app and the callback share one host, so the session cookie is present.
-- **Risks.** A brand-new Instagram account was suspended soon after creation and connection to a
-  scheduler, so test with an established Business account and the owner's agreement, never a throwaway.
-  Owners need a second (free) account and a one-time connect step. Free Buffer allows 10 scheduled posts
-  and 1,000 API requests per channel per month. Any externally visible test post needs the maintainer's
-  approval and the connected account owner's.
-
 ### Direct Meta publishing (#234): feasibility, 2026-11-05
 
-The owner wants Buffer gone, so #234 replaces it with direct Instagram and Facebook Page publishing
-through Facebook Login for Business. The gate passes but remains owner-blocked on a Meta app,
-Business Verification and App Review. The shared `SchedulerAdapter` is the provider seam: a
-`MetaSchedulerAdapter` and a fake adapter exist, the live client fails closed, and the OAuth
-connect/disconnect backend, encrypted Page tokens and one target per business are built. Worker
-publishing is built in the shared provider worker (`bufferPosting.ts`): the gate is still
-`BUFFER_POSTING_MODE`, the provider is fixed on the claim when the owner schedules (Meta wins over
-Buffer for a business with both), plan, ownership and target state are re-checked under the claim
-lock, and Instagram's create-container → commit-id → publish flow resumes from the container id
-instead of double-posting. The deterministic JPEG variant lives in `imageRenderer.ts` and is served
-by the tokenized public route as `.jpg`. The `/connections` screen shows the Meta section beside
-Buffer, fails closed to "not available yet" without app credentials, and reuses the existing target
-routes; onboarding links to it optionally and never requires Buffer or Meta. Plan and account copy
-say Instagram and Facebook rather than naming Buffer, because both routes can publish. The live Graph client
-and the owner-approved live connect/publish test are not built/run. The dated findings, permissions,
+Direct Instagram and Facebook Page publishing (#234) is the only automatic route left after the
+2026-11-27 removal. Through Facebook Login for Business, the gate passes but remains owner-blocked
+on a Meta app, Business Verification and App Review (#263). The shared `SchedulerAdapter` is the
+provider seam: a `MetaSchedulerAdapter` and a fake adapter exist, the live client fails closed,
+and the OAuth connect/disconnect backend, encrypted Page tokens and one target per business are
+built. Worker publishing is in `lib/services/postingWorker.ts`: the documented gate is
+`POSTING_MODE` (with `BUFFER_POSTING_MODE` as a fallback), the provider is fixed on the claim when
+the owner schedules, plan, ownership and target state are re-checked under the claim lock, and
+Instagram's create-container → commit-id → publish flow resumes from the container id instead of
+double-posting. The deterministic JPEG variant lives in `imageRenderer.ts` and is served by the
+tokenized public route as `.jpg`. With no app credentials the `/connections` screen fails closed
+to "not available yet", onboarding and the posting banner point owners at the phone share sheet,
+and the plan/account copy says automatic posting is planned. The live Graph client and the
+owner-approved live connect/publish test are not built/run. The dated findings, permissions,
 token lifetimes, media rules, rate limits and sources are
 in [integrations.md](integrations.md#direct-instagram-and-facebook-publishing-234--checked-2026-11-05).
 Two findings shape the implementation: Instagram accepts only a public **JPEG** (the renderer writes
@@ -316,9 +278,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Native Google sign-in, push notifications | shipped; **need a development build and a device** | #85, #89 |
 | Weekly "your posts are ready" email | shipped; one per business and period, account opt-out, fake transport in tests | #275 |
 | Android APK release pipeline | merged; not yet run | #190 |
-| Real scheduler through Buffer | Paid (Pro and Business) automatic posting; Connect + screen built; worker posting, image links, cancel and the off/draft/live gate built (#29 part 3); **never run live**; status display and `unknown` resolution not built | #29, #216 |
-| Direct Instagram/Facebook publishing | Worker publishing, provider choice, idempotent container resume, JPEG variant, owner status, Connect backend and the `/connections` setup screen built; provider-neutral posting banner, optional onboarding link and plan/account copy built; **live client not built and the live connect/publish test not run** | #234, #244 |
-| Google review sync, AI review replies | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1` (connect, location picker/status, worker schedule, paid-plan copy). AI replies planned | #46, #96 |
+
 | Apify Google reviews stopgap | built; client proven with one live run, full flow not yet run live; hidden without `APIFY_TOKEN` | #232 |
 | Google Takeout review import | built; format confirmed on a real export (2026-11-25) | #233 |
 | Business tier | planned, see [billing.md](billing.md) | #222, #225 |
@@ -411,15 +371,12 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
 - **Replies to Google reviews** (#96) need a decision on the write API before any code posts.
 - **Manual checks never run on hardware**: native Google/Apple/Microsoft sign-in, web Apple sign-in and Apple domain verification, push, Save to
   Photos and the Instagram/Facebook share behaviour (#85–#89, #92).
-- **Buffer (#29)** has its Connect backend built (#29 part 1): OAuth with PKCE, encrypted access and
-  refresh tokens, and one selected Instagram/Facebook channel per business. The web connections
-  screen is built (#29 part 2). Posting is built behind `BUFFER_POSTING_MODE` (default off, #29 part 3) and
-  is a paid feature (#216): the server refuses Free and expired plans at connect, channel selection,
-  slot confirmation and just before the worker sends, and a queued post fails closed when a plan lapses.
-  There is no phone UI and no live post has been made. Two questions still need
-  Buffer support: who is billed for
-  channels an app connects, and whether multi-customer commercial use fits the API Terms (only partly
-  readable; a person should read them). No live test post has been made.
+- **Automatic posting (#234, #263)** is not offered yet. Direct Meta publishing is built in the
+  code but waits on the owner's Meta app, Business Verification and App Review, which have not
+  been applied for. `POSTING_MODE` defaults to `off` (with `BUFFER_POSTING_MODE` as a fallback),
+  `/connections` says "not available yet", and the plan and account pages say "planned". Owners
+  post approved drafts from the phone share sheet. The Buffer integration was removed on
+  2026-11-27 and is recoverable from git history.
 - **Google sign-in on the phone** needs a development build, not Expo Go (native module), plus an
   Android-type OAuth client with the signing key's SHA-1; the `EXPO_PUBLIC_*` values are already passed
   through compose.

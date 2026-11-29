@@ -15,7 +15,7 @@ export type EntitlementLimits = {
   aiReplies: boolean;
   /** Learn a voice profile from the owner's public website. */
   brandVoice: boolean;
-  /** Send an approved post through the posting provider (Buffer today) at its scheduled time. */
+  /** Send an approved post through the posting provider (direct Meta publishing) at its scheduled time. */
   automaticPosting: boolean;
   /** Owned businesses, enforced when a new business is created. */
   businesses: number;

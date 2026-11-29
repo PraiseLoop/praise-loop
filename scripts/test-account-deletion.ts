@@ -127,20 +127,6 @@ async function seedOwner(client: PoolClient, owner: string, label: string, withD
     "INSERT INTO apify_review_runs(business_id,run_id,dataset_id,status) VALUES($1,$2,$3,'SUCCEEDED')",
     [business, `apify-run-${owner}`, `apify-dataset-${owner}`]
   );
-  // Buffer connect (#29): the owner connection, a pending state and a channel
-  // selection. All three cascade from auth_users/businesses.
-  await client.query(
-    "INSERT INTO buffer_connections(owner_id,organization_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope) VALUES($1,$2,'v1.synthetic','v1.synthetic',now()+interval '1 hour','posts:read')",
-    [owner, `org-${owner}`]
-  );
-  await client.query(
-    "INSERT INTO buffer_oauth_states(state_hash,owner_id,encrypted_code_verifier,expires_at) VALUES($1,$2,'v1.synthetic',now()+interval '10 minutes')",
-    [`state-${owner}`, owner]
-  );
-  await client.query(
-    "INSERT INTO business_buffer_channels(business_id,connection_id,channel_id,channel_name,service) SELECT $1,id,$2,'Synthetic channel','instagram' FROM buffer_connections WHERE owner_id=$3",
-    [business, `channel-${owner}`, owner]
-  );
   await client.query(
     "INSERT INTO push_deliveries(business_id,period_start,token,count) VALUES($1,$2,$3,1)",
     [business, PERIOD, `ExponentPushToken[delivery-${owner}]`]
@@ -289,7 +275,6 @@ async function main() {
         "owner_plan_events", "owner_subscriptions", "billing_events",
         "device_push_tokens", "sign_in_alerts", "businesses", "google_connections",
         "google_oauth_states", "google_pending_grants",
-        "buffer_connections", "buffer_oauth_states", "business_buffer_channels",
         "apify_review_places", "apify_review_runs",
         "reviews", "draft_posts", "generation_periods", "generation_jobs",
         "posting_slot_claims", "push_deliveries"

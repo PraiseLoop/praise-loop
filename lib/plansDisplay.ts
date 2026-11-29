@@ -25,9 +25,11 @@ const notAvailable = "Planned — not available yet";
 // Limits with a feature that exists and is enforced on the server. A row may
 // only show a plan's value for one of these; scripts/test-plans.ts fails when a
 // limit without a feature behind it is advertised as available.
-export const SHIPPED_LIMITS = ["postsPerWeek", "templates", "watermark", "automaticPosting", "reviewSync", "brandVoice", "businesses"] as const;
-// Limits with no feature behind them yet: they read as planned, never included.
-export const PLANNED_LIMITS = ["aiReplies"] as const;
+export const SHIPPED_LIMITS = ["postsPerWeek", "templates", "watermark", "reviewSync", "brandVoice", "businesses"] as const;
+// Limits with no feature available yet: they read as planned, never included.
+// Automatic posting stays planned until Meta verification/App Review (#263); the
+// entitlement remains on paid plans so it can be switched on later.
+export const PLANNED_LIMITS = ["automaticPosting", "aiReplies"] as const;
 // Kept off the comparison until the feature ships.
 export const UNLISTED_LIMITS = [] as const;
 
@@ -38,8 +40,8 @@ export const PLAN_ROWS: PlanComparisonRow[] = [
   {
     key: "automaticPosting",
     label: "Automatic posting",
-    note: "Automatic posting sends an approved post to your connected Instagram or Facebook account at the time you choose. You still approve every post, and nothing posts without that.",
-    value: l => l.automaticPosting ? "Instagram and Facebook, with your approval" : "Not included"
+    note: "Automatic posting to Instagram and Facebook is planned but not available yet. Until it ships, post approved drafts from your phone with the share sheet.",
+    value: l => l.automaticPosting ? notAvailable : "Not included"
   },
   { key: "reviewSync", label: "Google review sync", value: l => l.reviewSync ? "Included" : "Not included" },
   {

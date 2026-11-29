@@ -33,9 +33,8 @@ import {
   publicMetaImageUrl,
   STALE_SUBMITTING_MS,
   hashImageToken,
-  newImageToken,
-  type PostingDeps
-} from "../lib/services/bufferPosting";
+  newImageToken
+} from "../lib/services/postingWorker";
 import { getSelectedMetaTarget } from "../lib/services/metaConnection";
 import { selectPostingProvider } from "../lib/services/postingGate";
 import { ensureDraftJpeg, renderJpegVariant, META_JPEG_MAX_BYTES } from "../lib/services/imageRenderer";
@@ -115,15 +114,18 @@ class ScriptedMeta implements MetaPublishingClient {
 }
 
 async function main() {
-  // The shared gate is the same for every provider; only the env var keeps its old name.
+  // POSTING_MODE is the documented gate; the legacy name is a fallback for
+  // deployments that have not switched yet. A set value wins, even when invalid.
   assert.equal(postingMode({}), "off");
-  assert.equal(postingMode({ BUFFER_POSTING_MODE: "draft" }), "draft");
+  assert.equal(postingMode({ POSTING_MODE: "draft" }), "draft");
+  assert.equal(postingMode({ POSTING_MODE: "live", BUFFER_POSTING_MODE: "off" }), "live");
+  assert.equal(postingMode({ POSTING_MODE: "off", BUFFER_POSTING_MODE: "live" }), "off", "the documented name wins");
+  assert.equal(postingMode({ BUFFER_POSTING_MODE: "draft" }), "draft", "legacy deployments keep their behaviour");
   assert.equal(postingMode({ BUFFER_POSTING_MODE: "live" }), "live");
-  // Provider choice is deterministic: Meta's explicit target wins over Buffer.
-  assert.equal(selectPostingProvider({ metaTarget: true, bufferChannel: true }), "meta");
-  assert.equal(selectPostingProvider({ metaTarget: true, bufferChannel: false }), "meta");
-  assert.equal(selectPostingProvider({ metaTarget: false, bufferChannel: true }), "buffer");
-  assert.equal(selectPostingProvider({ metaTarget: false, bufferChannel: false }), null);
+  assert.equal(postingMode({ POSTING_MODE: "typo", BUFFER_POSTING_MODE: "live" }), "off", "a bad value fails closed");
+  // The removed provider can no longer be chosen; only a Meta target works.
+  assert.equal(selectPostingProvider({ metaTarget: true }), "meta");
+  assert.equal(selectPostingProvider({ metaTarget: false }), null);
 
   // Caption rules: refuse, never silently cut. Same limits are documented in
   // docs/integrations.md.
@@ -174,7 +176,6 @@ async function main() {
     await databaseFixture(async (c) => {
       let n = 0;
       const PAGE_ID = "page-synthetic";
-      const calls: { provider: string; owner: string }[] = [];
       let meta = new ScriptedMeta();
       const NOW = Math.floor(Date.now() / 1000) * 1000;
       let clock = NOW;
@@ -186,10 +187,9 @@ async function main() {
         connectionStatus?: "active" | "needs_reconnect";
         state?: string;
         containerId?: string;
-        provider?: "meta" | "buffer" | null;
+        provider?: "meta" | null;
         caption?: string;
         draftStatus?: string;
-        bufferChannel?: boolean;
         owner?: string;
         pageOwner?: string;
       } = {}) {
@@ -224,16 +224,6 @@ async function main() {
           "INSERT INTO business_meta_targets(business_id,meta_page_id,target) VALUES($1,$2,$3)",
           [business, page, options.target ?? "instagram"]
         );
-        if (options.bufferChannel) {
-          const bufferConnection = Number((await c.query(
-            `INSERT INTO buffer_connections(owner_id,organization_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope)
-             VALUES($1,'org','a','r',now()+interval '1 hour','s') RETURNING id`, [owner]
-          )).rows[0].id);
-          await c.query(
-            "INSERT INTO business_buffer_channels(business_id,connection_id,channel_id,channel_name,service,channel_type) VALUES($1,$2,'ch1','Synthetic','instagram','business')",
-            [business, bufferConnection]
-          );
-        }
         const instant = new Date(clock - 60_000 - n * 1000).toISOString();
         const draft = Number((await c.query(
           `INSERT INTO draft_posts(business_id,quote_text,caption_text,image_path,status,scheduled_for)
@@ -250,15 +240,10 @@ async function main() {
 
       const claim = async (draft: number) => (await c.query("SELECT * FROM posting_slot_claims WHERE draft_id=$1", [draft])).rows[0];
       const status = async (draft: number) => (await c.query("SELECT status FROM draft_posts WHERE id=$1", [draft])).rows[0].status;
-      const bufferAdapter: NonNullable<PostingDeps["adapterFor"]> = async () => {
-        calls.push({ provider: "buffer", owner: "unexpected" });
-        throw new Error("Buffer must not be called");
-      };
-      const tick = (mode: "off" | "draft" | "live", deps: { adapterFor?: PostingDeps["adapterFor"] } = {}) => postingTick({
+      const tick = (mode: "off" | "draft" | "live") => postingTick({
         mode, env: ENV, now: () => clock,
-        meta: { client: meta },
-        // Most cases use the stored encrypted Page; this proves the real owner check.
-        adapterFor: deps.adapterFor
+        // Most cases use the stored encrypted Page; case 9 proves the real owner check.
+        meta: { client: meta }
       });
       const reset = async () => {
         // Every case gets a clean database as well as a fresh fake, so a queued
@@ -267,7 +252,6 @@ async function main() {
         await c.query("DELETE FROM auth_users");
         meta = new ScriptedMeta();
         clock = NOW;
-        calls.length = 0;
       };
 
       // 1. Connect-state sanity: the business has one active target.
@@ -467,13 +451,23 @@ async function main() {
       assert.deepEqual(meta.calls, [], "test mode creates no container and publishes nothing");
       await reset();
 
-      // 13. A business with both providers, on a legacy claim without a recorded
-      // provider, uses Meta deterministically and never touches Buffer.
-      s = await seed({ bufferChannel: true, provider: null });
-      result = await tick("live", { adapterFor: bufferAdapter });
+      // 13. A legacy claim with no recorded provider resolves against the
+      // business's Meta target. A claim still marked with the removed provider
+      // fails closed with a visible code and never calls a provider (the
+      // migration ends such claims at deploy time; this is the belt-and-braces check).
+      s = await seed({ provider: null });
+      result = await tick("live");
       assert.equal(result.submitted, 1);
       assert.equal((await claim(s.draft)).provider, "meta");
-      assert.deepEqual(calls, [], "Buffer was not called");
+      await reset();
+      s = await seed();
+      await c.query("UPDATE posting_slot_claims SET provider='buffer' WHERE draft_id=$1", [s.draft]);
+      result = await tick("live");
+      assert.equal(result.failed, 1);
+      row = await claim(s.draft);
+      assert.deepEqual([row.state, row.error_code], ["error", "provider_removed"]);
+      assert.equal(await status(s.draft), "failed");
+      assert.deepEqual(meta.calls, [], "a removed provider is never called");
       await reset();
 
       // 14. A caption over Instagram's limit fails before any provider call.
@@ -511,7 +505,7 @@ async function main() {
     globalThis.fetch = realFetch;
     rmSync(root, { recursive: true, force: true });
   }
-  console.log("Meta worker publishing, retry/idempotency, provider choice and JPEG variant tests passed (fake Meta only)");
+  console.log("Meta worker publishing, retry/idempotency, posting gate and JPEG variant tests passed (fake Meta only)");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

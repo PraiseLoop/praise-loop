@@ -122,7 +122,7 @@ async function main() {
   assert.notEqual(first.externalId, second.externalId);
 
   // The adapter is the shared SchedulerAdapter shape, so approval/draft code does
-  // not need to know whether Buffer or Meta posts.
+  // not need to know how a post is sent.
   const igAdapter = new MetaSchedulerAdapter({ target: "instagram", page: PAGE, client: new FakeMetaPublishingClient() });
   const igPost = await igAdapter.submitPost(PAYLOAD);
   assert.equal(igPost.provider, "meta");
