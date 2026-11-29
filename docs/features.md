@@ -479,6 +479,14 @@ Migration 013 adds owner-reported `shared` (only from `approved`, with `shared_a
 and an `owner_shared` audit event). It is shown as "Shared by you", never as a
 verified publication, and is read-only; undo back to approved is a follow-up.
 Generated PNGs now use immutable content hashes; historical images remain compatible.
+The **This Week** page groups drafts into numbered sections in the order the owner
+works through them: Needs your OK (ready drafts, with **Approve all** in that section's
+header), Ready to post (approved, with the Post button), Needs attention (failed, with
+Try again), Being made, Scheduled (only when automatic posting has produced a
+scheduled post), Posted (owner-reported shared posts) and a collapsed Skipped list.
+Empty sections are hidden. Cards use a responsive one/two/three-column grid on
+phone/tablet/desktop with square images and 44px tap targets; the page title, empty
+states, plan notes and posting setup banner are unchanged.
 After building, run `TEST_BROWSER=1 TEST_DATABASE_URL=... npx ts-node scripts/test-approval-browser.ts`
 with Chromium installed (`CHROMIUM_PATH` defaults to /usr/bin/chromium). Uses synthetic
 sessions and fixtures only, with no external AI/social calls. Rollback requires

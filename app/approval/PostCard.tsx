@@ -294,7 +294,7 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
         {editable ? (
           <label className="pl-field">
             <span className="pl-muted pl-small">Caption</span>
-            <textarea className="pl-textarea" rows={4} maxLength={200} aria-label={`Caption for draft ${draft.id}`} value={caption} onChange={e => setCaption(e.target.value)} />
+            <textarea className="pl-textarea" rows={3} maxLength={200} aria-label={`Caption for draft ${draft.id}`} value={caption} onChange={e => setCaption(e.target.value)} />
           </label>
         ) : ["approved", "scheduled", "shared"].includes(stage) ? <p className="pl-caption-text">{draft.caption_text}</p> : null}
 

@@ -31,6 +31,19 @@ async function main(){
         await page.goto(`${base}/approval`);await page.getByRole("combobox",{name:"Business"}).selectOption(String(bid));
         await page.getByText(/Example reviewer/).first().waitFor();
         const item=(id:string)=>page.getByRole("article",{name:new RegExp(`^Post #${id} `)});
+        const section=(name:RegExp)=>page.getByRole("region",{name});
+        // The queue is split into stages; each section has a count and only the
+        // non-empty ones are on the page.
+        await section(/^Needs your OK · 3$/).waitFor();
+        await section(/^Needs attention · 1$/).waitFor();
+        assert.equal(await section(/^Needs your OK/).getByRole("article").count(),3,"ready drafts sit in Needs your OK");
+        assert.equal(await section(/^Needs attention/).getByRole("article").count(),1,"the failed draft sits in Needs attention");
+        assert.equal(await page.getByRole("heading",{name:/^Being made/}).count(),0,"empty sections are hidden");
+        assert.equal(await section(/^Needs your OK/).getByRole("button",{name:"Approve all 3",exact:true}).count(),1,"Approve all lives in the Needs your OK header");
+        const columns=()=>page.locator("section[aria-labelledby='needs-ok-h'] .pl-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(/\s+/).length);
+        assert.equal(await columns(),3,"three cards per row on desktop");
+        await page.setViewportSize({width:800,height:900});assert.equal(await columns(),2,"two cards per row on tablet");
+        await page.setViewportSize({width:1280,height:720});
         await page.getByLabel(`Caption for draft ${ids[0]}`).fill("Corrected synthetic caption");
         const saved=page.waitForResponse(r=>r.url().endsWith("/api/drafts/caption")&&r.request().method()==="POST");
         await item(ids[0]).getByRole("button",{name:"Save caption",exact:true}).click();assert.equal((await saved).status(),200);
@@ -38,9 +51,12 @@ async function main(){
         assert.equal(await page.getByLabel(`Caption for draft ${ids[0]}`).inputValue(),"Corrected synthetic caption");
         const archived=page.waitForResponse(r=>r.url().endsWith("/api/drafts/status"));await item(ids[2]).getByRole("button",{name:"Skip this post",exact:true}).click();assert.equal((await archived).status(),200);
         await page.getByText("Skipped posts (1)").waitFor();
-        const bulk=page.waitForResponse(r=>r.url().endsWith("/api/drafts/bulk"));await page.getByRole("button",{name:"Approve all 2",exact:true}).click();
+        const bulk=page.waitForResponse(r=>r.url().endsWith("/api/drafts/bulk"));await section(/^Needs your OK/).getByRole("button",{name:"Approve all 2",exact:true}).click();
         assert.equal((await bulk).status(),200);await page.getByRole("status").getByText("Approved 2 posts").waitFor();
+        await section(/^Ready to post · 2$/).waitFor();
+        assert.equal(await section(/^Ready to post/).getByRole("article").count(),2,"approved drafts move to Ready to post");
         await page.getByText(/generation_failed/).waitFor();
+        assert.equal(await section(/^Needs attention/).getByRole("article",{name:new RegExp(`^Post #${ids[3]} `)}).count(),1,"the failed draft stays in Needs attention");
         const retry=page.waitForResponse(r=>r.url().endsWith("/api/generation/retry"));await item(ids[3]).getByRole("button",{name:"Try again",exact:true}).click();assert.equal((await retry).status(),202);
         // Posting-day reminder link (#310): the hash lands on the exact approved card.
         await page.goto(`${base}/approval?businessId=${bid}#post-${ids[1]}`);

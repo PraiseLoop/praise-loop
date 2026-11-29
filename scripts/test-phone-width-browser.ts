@@ -110,6 +110,14 @@ async function main() {
             };
 
             await visit("/approval", () => page.getByRole("article", { name: new RegExp(`^Post #${ready} `) }).waitFor(), "Approval");
+            const approvalSection = (name: RegExp) => page.getByRole("region", { name });
+            for (const [heading, id] of [["Needs your OK", ready], ["Ready to post", approved], ["Needs attention", failed], ["Being made", making]] as const) {
+              await approvalSection(new RegExp(`^${heading} · 1$`)).waitFor();
+              assert.equal(await approvalSection(new RegExp(`^${heading}`)).getByRole("article", { name: new RegExp(`^Post #${id} `) }).count(), 1, `${heading} holds its own card`);
+            }
+            await approvalSection(/^Posted · 1$/).waitFor();
+            const columns = await page.locator("section[aria-labelledby='needs-ok-h'] .pl-grid").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length);
+            assert.equal(columns, 1, `Approval cards are one per row at ${width}px, not three tiny ones`);
             // Draft editing is part of the approval queue; the textarea and its actions must fit too.
             await page.getByRole("article", { name: new RegExp(`^Post #${approved} `) }).getByRole("button", { name: "Edit caption", exact: true }).click();
             await page.getByLabel(`Caption for draft ${approved}`).waitFor();

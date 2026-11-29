@@ -57,6 +57,9 @@ async function main() {
           await page.goto(`${base}/approval`);
           await page.bringToFront();
           await page.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
+          const section = (name: RegExp) => page.getByRole("region", { name });
+          await section(/^Ready to post · 2$/).waitFor();
+          assert.equal(await section(/^Ready to post/).getByRole("article", { name: new RegExp(`^Post #${fallbackDraft} `) }).count(), 1, "approved drafts start in Ready to post");
           const card = page.getByRole("article", { name: new RegExp(`^Post #${fallbackDraft} `) });
           await card.getByText("Approved", { exact: true }).waitFor();
 
@@ -79,7 +82,8 @@ async function main() {
           const status = page.waitForResponse(r => r.url().endsWith("/api/drafts/status") && r.request().method() === "POST");
           await card.getByRole("button", { name: "Mark as posted" }).click();
           assert.equal((await status).status(), 200);
-          await page.getByRole("heading", { name: "Shared by you" }).waitFor();
+          await page.getByRole("heading", { name: /^Posted · 1$/ }).waitFor();
+          await page.getByRole("region", { name: /^Posted/ }).getByRole("article", { name: new RegExp(`^Post #${fallbackDraft} `) }).waitFor();
           assert.deepEqual(errors, []);
           await fallbackContext.close();
 
@@ -113,6 +117,8 @@ async function main() {
           const desktopPage = await desktopContext.newPage(); const desktopErrors: string[] = []; desktopPage.on("pageerror", e => desktopErrors.push(e.message));
           await desktopPage.goto(`${base}/approval`);
           await desktopPage.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
+          const desktopSection = (name: RegExp) => desktopPage.getByRole("region", { name });
+          await desktopSection(/^Ready to post · 1$/).waitFor();
           const desktopCard = desktopPage.getByRole("article", { name: new RegExp(`^Post #${desktopDraft} `) });
           await desktopCard.getByText("Approved", { exact: true }).waitFor();
 
@@ -143,7 +149,8 @@ async function main() {
           const desktopStatus = desktopPage.waitForResponse(r => r.url().endsWith("/api/drafts/status") && r.request().method() === "POST");
           await desktopCard.getByRole("button", { name: "Yes, I posted it" }).click();
           assert.equal((await desktopStatus).status(), 200);
-          await desktopPage.getByRole("heading", { name: "Shared by you" }).waitFor();
+          await desktopPage.getByRole("heading", { name: /^Posted · 2$/ }).waitFor();
+          await desktopSection(/^Posted/).getByRole("article", { name: new RegExp(`^Post #${desktopDraft} `) }).waitFor();
           assert.deepEqual(desktopErrors, []);
           await desktopContext.close();
         } finally { await browser.close(); }
