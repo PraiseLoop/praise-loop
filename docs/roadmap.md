@@ -5,7 +5,7 @@ promise: the GitHub issues are the source of truth for scope and acceptance crit
 and this file says which ones to take, in what order, and what is waiting on the owner.
 **Update it in the same PR that finishes or reshapes an item** (see the last section).
 
-Last updated: 2026-11-29 (Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
+Last updated: 2026-11-29 (desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
 approvals, order and costs), #99 (native app, parked).
 
 **Current strategy: validate on the web first, for $0** (decided 2026-11-10, see
@@ -36,9 +36,10 @@ Built and on `master`:
   publishing with a resumable Instagram flow and a JPEG variant, token-aware needs-reconnect
   marking, and the setup UI on `/connections`. It is **not offered yet** (#263). Buffer was
   removed on 2026-11-27. Onboarding asks for no posting connection. Approved drafts post from
-  the phone browser through the Web Share
-  API (#274): download + copy fallback on desktop, "Did you post it?" confirmation, and the
-  owner-reported `shared` status.
+  a browser through the Web Share API (#274): download + copy fallback where files can't be
+  shared, "Did you post it?" confirmation, and the owner-reported `shared` status. On a computer
+  it skips the share sheet: one **Save image & copy caption** button, links to Meta Business
+  Suite and instagram.com, then the same question (#311).
 - **Phone app (native, parked):** sign-in (Google, email code, Microsoft, Apple), weekly
   queue, share-sheet posting, push registration, profile. Built and tested with mocks; never run
   on a device. Parked under the web-first strategy. Queue and draft
@@ -65,22 +66,20 @@ Take the first item that is not blocked. Each is one PR per issue (see CONTRIBUT
 share sheet; PraiseLoop makes that quick and reminds them. Automatic posting comes first through
 Google Business Profile posts, which need no Meta approval. Meta approval is not being pursued for now.
 
-1. **#311 desktop Post fallback:** on a computer, save the image, copy the caption and point to
-   Meta Business Suite or instagram.com instead of the system share menu.
-2. **#310 posting-day reminders:** the owner picks posting days; an email (and push where it
+1. **#310 posting-day reminders:** the owner picks posting days; an email (and push where it
    works) links straight to the post that's ready.
-3. **#312 Google Business Profile posts:** feasibility first (endpoint, scope, image and text
+2. **#312 Google Business Profile posts:** feasibility first (endpoint, scope, image and text
    rules, policy), then publish approved posts to the owner's Google profile automatically.
    The first automatic posting feature for paid plans.
-4. **Parked:** #234 direct Instagram/Facebook publishing (built and tested with fakes; the
+3. **Parked:** #234 direct Instagram/Facebook publishing (built and tested with fakes; the
    live test needs #263, which the owner is not pursuing for now) and #313 a Meta-approved
    posting service (only if pilot owners find the share-sheet paste step too much).
-5. **Parked until the web pilot is validated:** the native app's device checks and store
+4. **Parked until the web pilot is validated:** the native app's device checks and store
    release (#85, #86, #87, #89 device runs; #270), the phone password sign-in UI (#286, bearer
    route already exists), #95 store subscriptions, and every paid approval (#265 Apple, #266
    Google Play). The native code stays on `master` and keeps passing CI; don't add native-only
    features.
-6. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
+5. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
 
 ## Owner tasks (agents do not do these)
 
@@ -128,6 +127,8 @@ The full ordered list with steps and costs is **#271**. In short:
   Facebook installed and note what each app does with the image and caption; walk the owner
   pages and note anything the headless phone-width test cannot see (keyboard, safe areas, iOS
   zoom). The code and automated tests are done; none of this hardware check has been run.
+- **Desktop walk (#311):** on a computer, use Save image & copy caption on an approved draft and
+  check the saved PNG, copied caption, both links and the Did you post it? question. Not run.
 - **Weekly email on first deploy (#275):** it looks back 14 days, so an owner may get one email
   per recent finished week that still has drafts waiting, once.
 
