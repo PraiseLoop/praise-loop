@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   GOOGLE_BUSINESS_SCOPE,
+  GOOGLE_LOCAL_POST_MAX_SUMMARY,
   GoogleApiError,
   googleAuthorizeUrl,
   googleBusinessClient,
@@ -308,6 +309,104 @@ async function main() {
   assert.equal(revoked.calls.length, 1);
   assert.equal(endpoint(revoked.calls[0].url), "https://oauth2.googleapis.com/revoke");
   assert.deepEqual(Object.fromEntries(form(revoked.calls[0]).entries()), { token: "synthetic-refresh-token" });
+
+  // #312 local posts: offline client only, no route or worker calls it yet.
+  const postLocation = "accounts/aa/locations/l1";
+  const postName = `${postLocation}/localPosts/p1`;
+  const imageUrl = "https://cdn.example.invalid/draft-card.png";
+  const created = fakeFetch(() => ({
+    body: {
+      name: postName, state: "PROCESSING", searchUrl: "https://search.example.invalid/post",
+      createTime: "2026-11-29T00:00:00Z"
+    }
+  }));
+  assert.deepEqual(
+    await googleBusinessClient({ config: CONFIG, fetchImpl: created.fetchImpl })
+      .createLocalPost("synthetic-access-token", postLocation, { summary: "Synthetic update", imageUrl }),
+    { name: postName, state: "PROCESSING", searchUrl: "https://search.example.invalid/post" }
+  );
+  assert.equal(created.calls.length, 1);
+  assert.equal(created.calls[0].method, "POST");
+  assert.equal(endpoint(created.calls[0].url), `https://mybusiness.googleapis.com/v4/${postLocation}/localPosts`);
+  assert.equal(created.calls[0].headers.authorization, "Bearer synthetic-access-token");
+  assert.equal(created.calls[0].headers["content-type"], "application/json");
+  assert.equal(created.calls[0].signal, true);
+  assert.deepEqual(JSON.parse(created.calls[0].body ?? ""), {
+    topicType: "STANDARD",
+    summary: "Synthetic update",
+    media: [{ mediaFormat: "PHOTO", sourceUrl: imageUrl }]
+  });
+  const noLink = fakeFetch(() => ({ body: { name: postName, state: "LIVE" } }));
+  assert.deepEqual(
+    await googleBusinessClient({ config: CONFIG, fetchImpl: noLink.fetchImpl })
+      .createLocalPost("synthetic-access-token", postLocation, { summary: "Synthetic update", imageUrl }),
+    { name: postName, state: "LIVE" },
+    "no searchUrl means the optional field is absent"
+  );
+
+  // Create refusals keep only a short code and a parsed delay.
+  const rejectedPost = fakeFetch(() => ({ status: 400, body: { error: { message: "provider said synthetic-secret" } } }));
+  const rejected = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: rejectedPost.fetchImpl })
+    .createLocalPost("synthetic-access-token", postLocation, { summary: "Synthetic update", imageUrl }).then(() => null, e => e));
+  assert.deepEqual([rejected.status, rejected.code, rejected.retryAfterMs], [400, "google_http_400", 0]);
+  const forbiddenPost = fakeFetch(() => ({ status: 403, body: { error: { message: "provider said synthetic-secret" } } }));
+  const forbidden = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: forbiddenPost.fetchImpl })
+    .createLocalPost("synthetic-access-token", postLocation, { summary: "Synthetic update", imageUrl }).then(() => null, e => e));
+  assert.deepEqual([forbidden.status, forbidden.code], [403, "google_http_403"]);
+  const limitedPost = fakeFetch(() => ({ status: 429, headers: { "retry-after": "3" }, body: {} }));
+  const throttledPost = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: limitedPost.fetchImpl })
+    .createLocalPost("synthetic-access-token", postLocation, { summary: "Synthetic update", imageUrl }).then(() => null, e => e));
+  assert.deepEqual([throttledPost.status, throttledPost.code, throttledPost.retryAfterMs], [429, "google_http_429", 3000]);
+
+  // State is read back with GET on the returned post name.
+  const read = fakeFetch(() => ({ body: { name: postName, state: "LIVE", summary: "Synthetic update" } }));
+  assert.deepEqual(
+    await googleBusinessClient({ config: CONFIG, fetchImpl: read.fetchImpl }).getLocalPost("synthetic-access-token", postName),
+    { state: "LIVE" }
+  );
+  assert.equal(read.calls.length, 1);
+  assert.equal(read.calls[0].method, "GET");
+  assert.equal(endpoint(read.calls[0].url), `https://mybusiness.googleapis.com/v4/${postName}`);
+  assert.equal(read.calls[0].headers.authorization, "Bearer synthetic-access-token");
+  const noState = fakeFetch(() => ({ body: { name: postName } }));
+  assert.equal(
+    refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: noState.fetchImpl })
+      .getLocalPost("synthetic-access-token", postName).then(() => null, e => e)).code,
+    "bad_response"
+  );
+
+  // Invalid post name and over-limit/empty summary and non-HTTPS image are refused before any fetch.
+  const badNameFetch = fakeFetch(() => ({ body: { state: "LIVE" } }));
+  const badName = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: badNameFetch.fetchImpl })
+    .getLocalPost("synthetic-access-token", `${postLocation}/localPosts/../p1`).then(() => null, e => e));
+  assert.equal(badName.code, "bad_post_name");
+  assert.equal(badNameFetch.calls.length, 0);
+  const longFetch = fakeFetch(() => ({ body: { name: postName, state: "LIVE" } }));
+  const tooLong = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: longFetch.fetchImpl })
+    .createLocalPost("synthetic-access-token", postLocation, {
+      summary: "x".repeat(GOOGLE_LOCAL_POST_MAX_SUMMARY + 1), imageUrl
+    }).then(() => null, e => e));
+  assert.equal(tooLong.code, "summary_too_long");
+  assert.equal(longFetch.calls.length, 0);
+  const boundary = fakeFetch(() => ({ body: { name: postName, state: "LIVE" } }));
+  await googleBusinessClient({ config: CONFIG, fetchImpl: boundary.fetchImpl })
+    .createLocalPost("synthetic-access-token", postLocation, { summary: "x".repeat(GOOGLE_LOCAL_POST_MAX_SUMMARY), imageUrl });
+  assert.equal(boundary.calls.length, 1, "exactly the guard limit still posts");
+  const emptyFetch = fakeFetch(() => ({ body: {} }));
+  assert.equal(
+    refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: emptyFetch.fetchImpl })
+      .createLocalPost("synthetic-access-token", postLocation, { summary: "   ", imageUrl }).then(() => null, e => e)).code,
+    "bad_summary"
+  );
+  assert.equal(emptyFetch.calls.length, 0);
+  const badImageFetch = fakeFetch(() => ({ body: {} }));
+  assert.equal(
+    refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: badImageFetch.fetchImpl })
+      .createLocalPost("synthetic-access-token", postLocation, { summary: "Synthetic update", imageUrl: "http://cdn.example.invalid/card.png" })
+      .then(() => null, e => e)).code,
+    "bad_image_url"
+  );
+  assert.equal(badImageFetch.calls.length, 0);
 
   // No thrown message carries a token, code, secret or provider error text.
   assert.ok(errors.length >= 9, "every failure path was exercised");

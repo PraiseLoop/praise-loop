@@ -8,12 +8,21 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const ACCOUNTS_URL = "https://mybusinessaccountmanagement.googleapis.com/v1/accounts";
 const LOCATIONS_BASE = "https://mybusinessbusinessinformation.googleapis.com/v1";
+// The v4 Google My Business API hosts both reviews and local posts.
 const REVIEWS_BASE = "https://mybusiness.googleapis.com/v4";
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 10;
 const ACCOUNT_NAME = /^accounts\/[^/]+$/;
 const LOCATION_NAME = /^accounts\/[^/]+\/locations\/[^/]+$/;
 const BUSINESS_LOCATION_NAME = /^(?:accounts\/([^/]+)\/)?locations\/([^/]+)$/;
+// Restrict post names to URL-safe segments: a name is interpolated into a path, never URL-encoded.
+const LOCAL_POST_NAME = /^accounts\/[A-Za-z0-9_-]+\/locations\/[A-Za-z0-9_-]+\/localPosts\/[A-Za-z0-9_-]+$/;
+/**
+ * Local guard, not a confirmed Google limit: the API reference describes `summary`
+ * with no maximum and the help pages read on 2026-11-29 state none. 1,500 is the
+ * widely reported UI cap; the owner-approved live test must settle the real value.
+ */
+export const GOOGLE_LOCAL_POST_MAX_SUMMARY = 1500;
 const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
 type Env = Record<string, string | undefined>;
@@ -43,6 +52,9 @@ export type GoogleReview = {
 
 export type GoogleLocation = { name: string; title: string; address: string | null };
 export type GoogleTokens = { refreshToken: string; accessToken: string; scope: string };
+/** What the local-post client returns; `state` is an output-only LocalPostState enum value. */
+export type GoogleLocalPost = { name: string; state: string; searchUrl?: string };
+export type GoogleLocalPostInput = { summary: string; imageUrl: string };
 
 /** The read-only contract the existing sync already consumes. */
 export interface GoogleReviewsClient {
@@ -54,6 +66,9 @@ export interface GoogleReviewsClient {
 export interface GoogleBusinessClient extends GoogleReviewsClient {
   exchangeCode(code: string): Promise<GoogleTokens>;
   listLocations(accessToken: string): Promise<GoogleLocation[]>;
+  /** #312 part 1: offline write/read client. No route or worker calls these yet. */
+  createLocalPost(accessToken: string, location: string, input: GoogleLocalPostInput): Promise<GoogleLocalPost>;
+  getLocalPost(accessToken: string, postName: string): Promise<{ state: string }>;
 }
 
 function value(env: Env, key: string): string | null {
@@ -98,6 +113,27 @@ type Json = Record<string, unknown>;
 
 function isJson(value: unknown): value is Json {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/** A sourceUrl must be an absolute HTTPS address with no credentials embedded in it. */
+function isPublicHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Only the output-only fields we expose; an unknown shape is a bad response, never leaked. */
+function localPostOf(body: Json): GoogleLocalPost {
+  if (typeof body.name !== "string" || !LOCAL_POST_NAME.test(body.name)
+    || typeof body.state !== "string" || !body.state) {
+    throw new GoogleApiError(200, "bad_response");
+  }
+  const post: GoogleLocalPost = { name: body.name, state: body.state };
+  if (typeof body.searchUrl === "string" && body.searchUrl) post.searchUrl = body.searchUrl;
+  return post;
 }
 
 /** Retry-After is seconds, never a header value we echo into an error. */
@@ -291,6 +327,36 @@ class RestGoogleBusinessClient implements GoogleBusinessClient {
     const reviews = listField(body, "reviews").map(reviewOf).filter((review): review is GoogleReview => Boolean(review));
     if (typeof body.nextPageToken !== "string" || !body.nextPageToken) return { reviews };
     return { reviews, nextPageToken: body.nextPageToken };
+  }
+
+  /**
+   * #312: a standard "What's new" local post with one photo. Local posts take media
+   * from a public sourceUrl only (no byte upload), so the caller passes an HTTPS URL
+   * Google can fetch. Validation happens before any network call; errors stay short.
+   */
+  async createLocalPost(accessToken: string, location: string, input: GoogleLocalPostInput): Promise<GoogleLocalPost> {
+    if (!LOCATION_NAME.test(location)) throw new GoogleApiError(0, "bad_location");
+    if (!input || typeof input.summary !== "string" || !input.summary.trim()) throw new GoogleApiError(0, "bad_summary");
+    if (input.summary.length > GOOGLE_LOCAL_POST_MAX_SUMMARY) throw new GoogleApiError(0, "summary_too_long");
+    if (typeof input.imageUrl !== "string" || !isPublicHttpsUrl(input.imageUrl)) throw new GoogleApiError(0, "bad_image_url");
+    const body = await this.json<Json>(new URL(`${REVIEWS_BASE}/${location}/localPosts`), {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({
+        topicType: "STANDARD",
+        summary: input.summary,
+        media: [{ mediaFormat: "PHOTO", sourceUrl: input.imageUrl }]
+      })
+    });
+    return localPostOf(body);
+  }
+
+  /** #312: read the output-only state back, so a caller never trusts the create response alone. */
+  async getLocalPost(accessToken: string, postName: string): Promise<{ state: string }> {
+    if (!LOCAL_POST_NAME.test(postName)) throw new GoogleApiError(0, "bad_post_name");
+    const body = await this.json<Json>(new URL(`${REVIEWS_BASE}/${postName}`), this.authorized(accessToken));
+    if (typeof body.state !== "string" || !body.state) throw new GoogleApiError(200, "bad_response");
+    return { state: body.state };
   }
 
   async revoke(refreshToken: string): Promise<void> {

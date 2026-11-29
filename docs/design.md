@@ -4,7 +4,7 @@
 who are about to change it. It summarises and links; the detailed, authoritative text lives in the
 other docs. When you change behaviour, update the detailed doc and the matching line here.
 
-Last reviewed: 2026-11-29 (posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
+Last reviewed: 2026-11-29 (Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
 
 | Doc | What it is the source of truth for |
 | --- | --- |
@@ -240,6 +240,7 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 | Google native, Apple, Microsoft | phone sign-in; Apple and Microsoft also on web | built, tested with local keys only, never run live |
 | Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client and the owner-approved live connect/publish test **not built/run**; app review and business verification are owner tasks |
 | Google Business Profile | review sync (#46) | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1`; live REST client, owner connect/location picker/status UI and worker schedule built; paid plans only |
+| Google Business Profile posts | local posts (#312) | feasibility done 2026-11-29: v4 endpoint live, `business.manage` covers it; offline create/get client only, no UI, route, worker or live post; see [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29) |
 | Apify | owner's own Google reviews, removable stopgap (#232) | client proven with one live run; full flow tested with the fake adapter only; hidden without `APIFY_TOKEN`; Google can block scraping at any time |
 
 ### Direct Meta publishing (#234): feasibility, 2026-11-05
@@ -284,6 +285,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Weekly "your posts are ready" email | shipped; one per business and period, account opt-out, fake transport in tests | #275 |
 | Posting-day reminder email | shipped; one per business and local day on its existing posting slots, account opt-out, link to the approved card; email-only (no web push) | #310 |
 | Android APK release pipeline | merged; not yet run | #190 |
+| Google Business Profile local posts | feasibility + offline client only (#312 part 1); no owner action, route, worker call or live post | #312 |
 
 | Apify Google reviews stopgap | built; client proven with one live run, full flow not yet run live; hidden without `APIFY_TOKEN` | #232 |
 | Google Takeout review import | built; format confirmed on a real export (2026-11-25) | #233 |
