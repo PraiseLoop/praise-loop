@@ -214,7 +214,9 @@ export async function runSeed(env: Record<string, string | undefined> = process.
     for (const key of Object.keys(DEV_OWNERS) as DevOwnerKey[]) {
       await ensureDemoPassword(owners[key], DEV_OWNERS[key].email, deployPassword);
     }
-    await query("UPDATE auth_users SET weekly_email_enabled=false WHERE id = ANY($1)", [OWNER_IDS]);
+    // #310: the posting-day reminder addresses are .invalid too, so they follow
+    // the weekly email and stay off on a deployed dev stack.
+    await query("UPDATE auth_users SET weekly_email_enabled=false, posting_reminder_enabled=false WHERE id = ANY($1)", [OWNER_IDS]);
   } else {
     await ensureDemoPassword(owners.password, DEV_OWNERS.password.email);
   }

@@ -38,8 +38,10 @@ export function safeCallbackUrl(raw: string | null | undefined, fallback = defau
 
 // Where to send the owner: the landing page carries the sign-in button, the
 // "session ended" message, and the page to come back to.
-export function signInLocation(pathname: string, search = ""): string {
-  const params = new URLSearchParams({ reason: SESSION_ENDED_REASON, callbackUrl: safeCallbackUrl(`${pathname}${search}`) });
+export function signInLocation(pathname: string, search = "", hash = ""): string {
+  // The hash is only available in the browser (browsers never send it to the
+  // server). Carry it in the callbackUrl so a link to one card survives sign-in.
+  const params = new URLSearchParams({ reason: SESSION_ENDED_REASON, callbackUrl: safeCallbackUrl(`${pathname}${search}${hash}`) });
   return `/?${params}`;
 }
 
@@ -55,7 +57,7 @@ export type SessionExpiryDeps = {
   fetchImpl: (input: string, init?: RequestInit) => Promise<Response>;
   // Clears the dead NextAuth cookie without navigating (signOut({ redirect: false })).
   signOut: () => Promise<unknown>;
-  location: () => { pathname: string; search: string };
+  location: () => { pathname: string; search: string; hash?: string };
   navigate: (to: string) => void;
   // Upper bound on waiting for signOut so a stuck request cannot strand the owner.
   signOutTimeoutMs?: number;
@@ -80,7 +82,7 @@ export function createApiFetch(deps: SessionExpiryDeps) {
         await Promise.race([deps.signOut().catch(() => undefined), timeout]);
         clearTimeout(timer);
       } finally {
-        deps.navigate(signInLocation(here.pathname, here.search));
+        deps.navigate(signInLocation(here.pathname, here.search, here.hash));
       }
     }
     return new Promise<Response>(() => {});

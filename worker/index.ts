@@ -2,6 +2,7 @@ import { pool } from "../lib/db";
 import { errorFields, log, logLevel, logTick } from "../lib/log";
 import { pushTick } from "../lib/services/push";
 import { emailTick } from "../lib/services/weeklyEmail";
+import { reminderTick } from "../lib/services/postingReminder";
 import { generationQueue, generationTick } from "../lib/services/generationQueue";
 import { postingMode, postingTick } from "../lib/services/postingWorker";
 import { googleReviewSyncEnabled } from "../lib/integrations/googleReviews";
@@ -18,6 +19,7 @@ function tick() {
     .then(() => step("posting", () => postingTick()))
     .then(() => step("push", () => pushTick()))
     .then(() => step("email", () => emailTick()))
+    .then(() => step("reminder", () => reminderTick()))
     .then(() => step("google_sync", () => googleSyncTick()))
     .finally(() => { active = undefined; });
 }

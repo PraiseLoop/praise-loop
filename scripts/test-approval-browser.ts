@@ -42,6 +42,23 @@ async function main(){
         assert.equal((await bulk).status(),200);await page.getByRole("status").getByText("Approved 2 posts").waitFor();
         await page.getByText(/generation_failed/).waitFor();
         const retry=page.waitForResponse(r=>r.url().endsWith("/api/generation/retry"));await item(ids[3]).getByRole("button",{name:"Try again",exact:true}).click();assert.equal((await retry).status(),202);
+        // Posting-day reminder link (#310): the hash lands on the exact approved card.
+        await page.goto(`${base}/approval?businessId=${bid}#post-${ids[1]}`);
+        const linked=page.locator(`#post-${ids[1]}`);await linked.waitFor();
+        await linked.evaluate(el=>new Promise<void>(resolve=>{
+          const check=()=>{const r=el.getBoundingClientRect();if(r.top<window.innerHeight&&r.bottom>0)resolve();else requestAnimationFrame(check);};check();
+        }));
+        assert.equal((await linked.getAttribute("class"))?.includes("pl-card-target"),true,"the linked card is marked");
+        // The reminder's opt-out sits on /account beside the weekly email switch, at phone width.
+        await page.setViewportSize({width:390,height:844});
+        await page.goto(`${base}/account`);
+        const toggle=page.getByLabel("Posting-day reminders");await toggle.waitFor();
+        assert.equal(await toggle.isChecked(),true,"reminders are on by default");
+        const patch=page.waitForResponse(r=>r.url().endsWith("/api/account/preferences")&&r.request().method()==="PATCH");
+        await toggle.uncheck();assert.equal((await patch).status(),200);
+        assert.equal((await c.query("SELECT posting_reminder_enabled FROM auth_users WHERE id='browser-owner'")).rows[0].posting_reminder_enabled,false);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,"the account toggle fits a phone width");
+        await page.setViewportSize({width:1280,height:720});
         if(process.env.BROWSER_EVIDENCE_PATH)await page.screenshot({path:process.env.BROWSER_EVIDENCE_PATH,fullPage:true});
         assert.deepEqual(errors,[]);await context.close();
       }finally{await browser.close();}

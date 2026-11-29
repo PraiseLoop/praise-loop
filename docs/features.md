@@ -1173,6 +1173,42 @@ gets neither.
 - Rollback: remove the worker step and the account section; the email is
   independent of posting, and dropping the table removes only delivery history.
 
+## Posting-day reminders (#310)
+
+Owners post approved drafts themselves from the phone share sheet. The worker
+emails them on the posting days they already chose in `businesses.posting_slots`
+(Tue/Thu/Sat 10:00 by default, in the business's timezone). There is no second
+schedule, and the email never posts anything.
+
+- **When.** `reminderTick` (`lib/services/postingReminder.ts`) runs after the
+  weekly email in the same worker tick. A business qualifies when a slot starts
+  on its local day and the local time is from that minute up to three hours
+  later, so a restarted worker still sends but a stale one does not send at night.
+- **Content.** One plain-text email to the owner's primary verified address, with
+  the business name and `${NEXTAUTH_URL}/approval?businessId=<id>#post-<draftId>`
+  to the oldest approved draft. That card has the matching id, is marked and
+  scrolled into view, and the hash survives a sign-in redirect. No review text,
+  caption or token goes into the email or the log.
+- **Idempotency.** Migration 036 adds `posting_reminders`, unique on
+  (business_id, local_date). The row is claimed with `INSERT … ON CONFLICT DO
+  NOTHING` before sending, so two concurrent ticks or a restart send at most one
+  email per business per local day. A provider failure marks the row `failed` and
+  is not retried. Rows cascade with the business, the draft and the account.
+- **Opt out.** `auth_users.posting_reminder_enabled` defaults to true. The Emails
+  section on `/account` (`/account#posting-reminders`) toggles it through the same
+  `GET`/`PATCH /api/account/preferences` as the weekly email. Demo owners on a
+  deployed dev stack are switched off like the weekly email because their
+  addresses are `.invalid`.
+- Covered by `scripts/test-posting-reminder.ts`: template and link, timezone and
+  window, one per local day across repeated and concurrent ticks, nothing or no
+  verified address, opt-out, provider failure, missing `NEXTAUTH_URL`, the
+  preference API and deletion cascade. `scripts/test-approval-browser.ts` checks
+  the card link and the phone-width toggle.
+- Rollback: remove the worker step, the account switch and the card anchor; the
+  table holds no data the owner needs.
+- Follow-up: web push is not built. The service worker exists only for
+  installability and does not handle push, so these reminders are email-only.
+
 ## Phone notifications (#89)
 
 Push is the weekly way back into the app: the worker sends "posts are ready" for

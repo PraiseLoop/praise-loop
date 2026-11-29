@@ -10,7 +10,7 @@ import {
 
 type Harness = { events: string[]; apiFetch: ReturnType<typeof createApiFetch> };
 // Builds the wrapper around a fake fetch that answers `status` (or a handler), recording the order of side effects.
-function harness(answer: number | ((url: string) => Response | Promise<Response>), page = { pathname: "/approval", search: "" }, signOut?: () => Promise<unknown>): Harness {
+function harness(answer: number | ((url: string) => Response | Promise<Response>), page: { pathname: string; search: string; hash?: string } = { pathname: "/approval", search: "" }, signOut?: () => Promise<unknown>): Harness {
   const events: string[] = [];
   const apiFetch = createApiFetch({
     fetchImpl: async url => typeof answer === "number" ? new Response("{}", { status: answer }) : answer(url),
@@ -45,6 +45,10 @@ async function pure() {
   // callbackUrl building and open-redirect protection.
   assert.equal(signInLocation("/approval"), "/?reason=session-ended&callbackUrl=%2Fapproval");
   assert.equal(signInLocation("/reviews", "?businessId=7"), "/?reason=session-ended&callbackUrl=%2Freviews%3FbusinessId%3D7");
+  // The fragment is only in the browser; carry it so a reminder's card link survives sign-in.
+  assert.equal(signInLocation("/approval", "?businessId=7", "#post-3"), "/?reason=session-ended&callbackUrl=%2Fapproval%3FbusinessId%3D7%23post-3");
+  assert.deepEqual(landingNotice("?reason=session-ended&callbackUrl=%2Fapproval%3FbusinessId%3D7%23post-3"), { message: SESSION_ENDED_MESSAGE, callbackUrl: "/approval?businessId=7#post-3" });
+  assert.equal(signInLocation("/approval", "", "#\\evil"), "/?reason=session-ended&callbackUrl=%2Fapproval", "a bad hash cannot change the return path");
   assert.equal(signInLocation("/"), "/?reason=session-ended&callbackUrl=%2Fapproval", "the landing page is never a return target");
   for (const bad of ["https://evil.example/x", "//evil.example/x", "/\\evil.example", "javascript:alert(1)", "/a\nb", "", null, undefined, "/api/auth/signout", "/?x=1"]) {
     assert.equal(safeCallbackUrl(bad), "/approval", String(bad));
@@ -63,6 +67,13 @@ async function wrapper() {
     assert.equal(await settled(apiFetch("/api/reviews/import", { method: "POST" })), false, "the stopped action must not continue");
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.deepEqual(events, ["signOut", "navigate /?reason=session-ended&callbackUrl=%2Freviews%3FbusinessId%3D7"]);
+  }
+  // A link to one card keeps its fragment through the sign-in round trip.
+  {
+    const { events, apiFetch } = harness(401, { pathname: "/approval", search: "?businessId=7", hash: "#post-3" });
+    void apiFetch("/api/drafts?businessId=7");
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(events, ["signOut", "navigate /?reason=session-ended&callbackUrl=%2Fapproval%3FbusinessId%3D7%23post-3"]);
   }
   // Other statuses come back untouched and never sign the owner out.
   for (const status of [200, 403, 404, 409, 429, 500, 503]) {

@@ -145,6 +145,8 @@ summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor
 /* Post cards */
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 24px; }
 .pl-card { display: flex; flex-direction: column; background: var(--pl-surface); border: 1px solid var(--pl-line); border-radius: 18px; overflow: hidden; }
+/* A posting-day reminder links straight to one card (#310). Mark it so the owner can see which post to share. */
+.pl-card-target { border-color: var(--pl-green); box-shadow: 0 0 0 3px var(--pl-green-soft); }
 .pl-card-media { padding: 14px 14px 0; }
 .pl-card-media img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 12px; background: var(--pl-line-soft); }
 .pl-card-placeholder { aspect-ratio: 1 / 1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; font-weight: 600; }

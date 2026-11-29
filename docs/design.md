@@ -4,7 +4,7 @@
 who are about to change it. It summarises and links; the detailed, authoritative text lives in the
 other docs. When you change behaviour, update the detailed doc and the matching line here.
 
-Last reviewed: 2026-11-27 (Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
+Last reviewed: 2026-11-29 (posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
 
 | Doc | What it is the source of truth for |
 | --- | --- |
@@ -109,7 +109,7 @@ re-queues generation. Scheduling fails closed. Nothing auto-posts.
 | Business content | `businesses` (brand colours/tone/voice, timezone, weekly target), `reviews`, `draft_posts`, `draft_events` |
 | Generation | `generation_periods`, `generation_jobs`, `posting_slot_claims` |
 | Plans and usage | `owner_plans`, `owner_plan_events`, `owner_subscriptions`, `billing_events`, `owner_usage` |
-| Notifications | `device_push_tokens`, `push_deliveries`, `weekly_email_deliveries` |
+| Notifications | `device_push_tokens`, `push_deliveries`, `weekly_email_deliveries`, `posting_reminders` |
 | Integrations (stubbed/live) | `google_connections` (+ `google_oauth_states`, `google_pending_grants` for #46 connect), `apify_review_places`, `apify_review_runs` |
 
 Rules: migrations are additive and data-preserving; parallel PRs collide on the number, so renumber
@@ -197,6 +197,8 @@ Sharing (web): an approved draft posts through the Web Share API from the approv
 same download-and-copy fallback and "Did you post it?" confirmation as the phone (#274). On a
 computer the card skips the share sheet: one Save image & copy caption button, links to Meta Business
 Suite and instagram.com, then the same confirmation (#311).
+A posting-day reminder email (#310) links to one approved card (`#post-<id>`), which is marked and
+scrolled into view; its fragment survives sign-in. The `/account` Emails section toggles it.
 
 The web is validated as a phone app used in a browser (#271). At 760px and below the sidebar becomes
 a top bar plus a fixed bottom tab bar; every owner page must fit 360×800 and 390×844 without
@@ -280,6 +282,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Sign in with Apple | phone + server shipped; web shipped (Services ID + `.p8` client secret); never run live | #92 |
 | Native Google sign-in, push notifications | shipped; **need a development build and a device** | #85, #89 |
 | Weekly "your posts are ready" email | shipped; one per business and period, account opt-out, fake transport in tests | #275 |
+| Posting-day reminder email | shipped; one per business and local day on its existing posting slots, account opt-out, link to the approved card; email-only (no web push) | #310 |
 | Android APK release pipeline | merged; not yet run | #190 |
 
 | Apify Google reviews stopgap | built; client proven with one live run, full flow not yet run live; hidden without `APIFY_TOKEN` | #232 |
@@ -372,6 +375,7 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
 - **Store subscriptions** (#95) and a VPS (#98) are not started; paid web plans come from Stripe
   checkout (#223) and Business pricing is still open (#222).
 - **Replies to Google reviews** (#96) need a decision on the write API before any code posts.
+- **Web push follow-up (#310):** the service worker exists only for installability and does not handle push, so posting-day reminders are email-only. Push would need a service-worker change and an owner opt-in.
 - **Manual checks never run on hardware**: native Google/Apple/Microsoft sign-in, web Apple sign-in and Apple domain verification, push, Save to
   Photos and the Instagram/Facebook share behaviour (#85–#89, #92).
 - **Automatic posting (#234, #263)** is not offered yet. Direct Meta publishing is built in the

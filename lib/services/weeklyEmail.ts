@@ -13,7 +13,7 @@ import { readyPeriods } from "./push";
 
 const MAX_BUSINESS_NAME = 120;
 
-function appBaseUrl(env: NodeJS.ProcessEnv = process.env) {
+export function appBaseUrl(env: NodeJS.ProcessEnv = process.env) {
   const base = env.NEXTAUTH_URL?.trim().replace(/\/+$/, "");
   if (!base) return null;
   try {
@@ -32,7 +32,7 @@ export function weeklyEmailSettingsUrl(base: string) {
   return `${base}/account#weekly-email`;
 }
 
-function safeBusinessName(value: string) {
+export function safeBusinessName(value: string) {
   return value.replace(/[\r\n]+/g, " ").replace(/\p{Cc}/gu, "").trim().slice(0, MAX_BUSINESS_NAME) || "your business";
 }
 

@@ -37,6 +37,7 @@ export default function AccountPage() {
   const [methodNotice, setMethodNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [weeklyEmail, setWeeklyEmail] = useState<boolean | null>(null);
+  const [postingReminder, setPostingReminder] = useState<boolean | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState("");
@@ -62,8 +63,11 @@ export default function AccountPage() {
       try {
         const response = await apiFetch("/api/account/preferences");
         if (!response.ok) throw new Error("preferences");
-        const data = await response.json() as { weeklyEmailEnabled?: boolean };
-        if (!cancelled) setWeeklyEmail(data.weeklyEmailEnabled !== false);
+        const data = await response.json() as { weeklyEmailEnabled?: boolean; postingReminderEnabled?: boolean };
+        if (!cancelled) {
+          setWeeklyEmail(data.weeklyEmailEnabled !== false);
+          setPostingReminder(data.postingReminderEnabled !== false);
+        }
       } catch {
         if (!cancelled) setEmailError("We couldn’t load your email setting.");
       }
@@ -96,27 +100,29 @@ export default function AccountPage() {
     }
   }
 
-  async function setWeeklyEmailEnabled(next: boolean) {
-    if (emailBusy || weeklyEmail === next) return;
-    const previous = weeklyEmail;
-    setWeeklyEmail(next);
+  async function setPreference(field: "weeklyEmailEnabled" | "postingReminderEnabled", next: boolean) {
+    const current = field === "weeklyEmailEnabled" ? weeklyEmail : postingReminder;
+    if (emailBusy || current === next) return;
+    const setter = field === "weeklyEmailEnabled" ? setWeeklyEmail : setPostingReminder;
+    const previous = current;
+    setter(next);
     setEmailBusy(true);
     setEmailError(null);
     try {
       const response = await apiFetch("/api/account/preferences", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ weeklyEmailEnabled: next })
+        body: JSON.stringify({ [field]: next })
       });
-      const data = await response.json().catch(() => null) as { error?: string; weeklyEmailEnabled?: boolean } | null;
+      const data = await response.json().catch(() => null) as { error?: string; weeklyEmailEnabled?: boolean; postingReminderEnabled?: boolean } | null;
       if (!response.ok) {
-        setWeeklyEmail(previous);
+        setter(previous);
         setEmailError(data?.error ?? "We couldn’t save your email setting.");
         return;
       }
-      setWeeklyEmail(data?.weeklyEmailEnabled !== false);
+      setter(field === "weeklyEmailEnabled" ? data?.weeklyEmailEnabled !== false : data?.postingReminderEnabled !== false);
     } catch {
-      setWeeklyEmail(previous);
+      setter(previous);
       setEmailError("We couldn’t save your email setting. Check your connection and try again.");
     } finally {
       setEmailBusy(false);
@@ -215,12 +221,28 @@ export default function AccountPage() {
             type="checkbox"
             checked={weeklyEmail ?? true}
             disabled={weeklyEmail === null || emailBusy}
-            onChange={event => void setWeeklyEmailEnabled(event.target.checked)}
+            onChange={event => void setPreference("weeklyEmailEnabled", event.target.checked)}
             style={{ marginTop: 3 }}
           />
           <span>Email me when my weekly posts are ready</span>
         </label>
-        {weeklyEmail === null && !emailError ? <p className="pl-small pl-muted" role="status" style={{ margin: 0 }}>Loading your email setting…</p> : null}
+        <div id="posting-reminders" style={{ scrollMarginTop: 24 }}>
+          <p className="pl-muted" style={{ margin: "8px 0 0" }}>
+            On your posting days, we email you when a post is approved and waiting for you to share it.
+          </p>
+          <label htmlFor="posting-reminder-toggle" style={{ display: "flex", alignItems: "flex-start", gap: 10, fontWeight: 600 }}>
+            <input
+              id="posting-reminder-toggle"
+              type="checkbox"
+              checked={postingReminder ?? true}
+              disabled={postingReminder === null || emailBusy}
+              onChange={event => void setPreference("postingReminderEnabled", event.target.checked)}
+              style={{ marginTop: 3 }}
+            />
+            <span>Posting-day reminders</span>
+          </label>
+        </div>
+        {(weeklyEmail === null || postingReminder === null) && !emailError ? <p className="pl-small pl-muted" role="status" style={{ margin: 0 }}>Loading your email setting…</p> : null}
         {emailError ? <p role="alert" className="pl-small" style={{ margin: 0 }}>{emailError}</p> : null}
       </section>
 
