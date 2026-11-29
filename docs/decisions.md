@@ -12,6 +12,10 @@ Decision log to capture architecture/product calls and why they were made.
 
 ## Log
 
+- Date: 2026-11-27
+  Decision: Do not ask Google about reusing review text in posts; ship Google review sync as built (#46)
+  Why: The owner decided not to ask Google, so that question is no longer a blocker. The owner is responsible for the content they publish and approves every post. API access was approved 2026-11-27 and the owner's live test passed (1 location, 17 reviews imported, 0 errors).
+
 - Date: 2026-11-26
   Decision: Reset the demo owners on every dev-stack deploy with a password from the stack environment (#300)
   Why: The owner wants testing on dev.praiseloop.ca to start from known data after each deploy. The existing seeder refused there because the dev stack runs production builds (`NODE_ENV=production`), and its local-database check cannot tell dev from production (both use the `postgres` service). A separate deploy guard requires the explicit `DEMO_SEED=1`, `APP_ENV=dev`, an allow-listed `NEXTAUTH_URL` host that is not a production host, the stack's own database and a strong `DEMO_SEED_PASSWORD` that is not the repo's documented one; anything else refuses before writing. Sign-in uses ordinary email-and-password sign-in rather than enabling the one-click demo buttons on an internet-facing production build, and the password lives only in the stack environment because the repo is public. Data stays synthetic (repo rule). The seed service runs after `migrate`, and `web`/`worker` don't depend on it, so a refused seed never blocks a deploy. Mail to `@praiseloop.invalid` is dropped by the Resend transport and the demo owners' weekly email is off.
@@ -234,8 +238,8 @@ Decision log to capture architecture/product calls and why they were made.
   Why: Official GraphQL/OAuth-PKCE, scheduling/media and rate-limit interfaces are documented in integrations.md with dated references. No configured account/channel, encryption key or public media origin is available. Retire false stub success and content logging; no alternative provider, scraping or unverified live success is substituted.
 
 - Date: 2026-10-15
-  Decision: Keep Google sync #46 blocked at its access/reuse-policy feasibility gate.
-  Why: Dated official prerequisites, OAuth/review contracts and policy references are captured in integrations.md. No approved project or permitted live location is configured, and temporary storage/manipulation rules need clarification for social reuse before adding a connector. Owner approval cannot substitute for provider access or policy resolution; no scraping/mock success.
+  Decision: Keep Google sync #46 blocked at its access and policy feasibility gate (superseded by the 2026-11-27 decision above).
+  Why: Dated official prerequisites, OAuth/review contracts and policy references are captured in integrations.md. At the time there was no approved project or permitted live location, and no scraping or mock success was accepted.
 
 - Date: 2026-10-18
   Decision: Use Google instead of GitHub as the owner OAuth provider (#76).

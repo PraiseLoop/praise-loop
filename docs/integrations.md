@@ -273,11 +273,10 @@ account it does not have.
 
 ## Google Business Profile feasibility (#46) — checked 2026-10-15
 
-Status: BLOCKED. No approved developer project, OAuth client/owner grant, verified
-permitted live location, or confirmed review-reuse policy interpretation is
-available in this session. No account configuration, API call, scraping or mock
-connector is presented as completion. Issue #46 stays open.
-P2 delivery also waits for the paid-pilot demand evidence specified by the issue.
+Status when checked (2026-10-15): BLOCKED. No approved developer project, OAuth
+client/owner grant or verified permitted live location was available then. No account
+configuration, API call, scraping or mock connector was presented as completion.
+Issue #46 is closed; see the 2026-11-27 sections below for the shipped sync.
 
 ### Current official references
 
@@ -301,13 +300,12 @@ P2 delivery also waits for the paid-pilot demand evidence specified by the issue
   Limited cached content has a temporary 30-day ceiling and restrictions on
   manipulation/aggregation. Third-party projects and access have additional rules.
 
-The product currently retains reviews and turns them into edited social graphics.
-We cannot assume that indefinite storage or off-platform reuse is permitted by
-API access or business-owner consent alone. Obtain provider clarification for this
-specific use before connecting/importing; these notes are not a legal determination.
-Do not silently repurpose Places API rules, remove attribution, or scrape instead. The one
-owner-approved exception is the removable Apify stopgap below (#232); it is not official API
-access and is not presented as such.
+The product retains reviews and turns them into edited social graphics. The owner
+decided on 2026-11-27 not to ask Google about reusing review text; they are responsible
+for what they publish and approve every post. Review sync ships as built. These notes
+are not a legal determination. Do not silently repurpose Places API rules, remove
+attribution, or scrape instead. The one owner-approved exception is the removable Apify
+stopgap below (#232); it is not official API access and is not presented as such.
 
 ### Exact owner actions to unblock
 
@@ -315,16 +313,13 @@ access and is not presented as such.
 2. Establish the developer's eligible GBP/website and Google Cloud project, request
    basic API access, confirm approval/quota, and enable the official APIs. Do not
    require each pilot business to apply for a supplemental developer project.
-3. Ask Google to clarify permitted quote extraction/social reuse, attribution,
-   cache/retention and handling of deleted/edited reviews for this product. Record
-   the response and agreed policy before implementing persistence/publication.
-4. Register an OAuth consent/client and canonical redirect, complete any required
+3. Register an OAuth consent/client and canonical redirect, complete any required
    verification, and provide credentials through runtime secret configuration.
    Choose an owner-authorized verified test location and consented data scope.
-5. Provide external encryption-key management and retention/deletion requirements;
+4. Provide external encryption-key management and retention/deletion requirements;
    never place refresh tokens or encryption keys in source, test fixtures or logs.
 
-### Implementation gate after access/policy resolution
+### Implementation notes after access approval
 
 Reuse #42 ownership, #43 durable queue and #45 identity; do not build parallel auth,
 queue or deduplication systems. Add owner connect/location select/disconnect,
@@ -358,10 +353,9 @@ Retry-After; `invalid_grant` marks the connection `revoked` and drops the token;
 disconnect removes the token locally and revokes at Google best-effort; last sync,
 count and a sanitized error code are stored.
 
-Still unverified/missing (so the live test stays open): periodic full
-reconciliation for deleted reviews, review-reuse/retention policy confirmation
-from Google, key rotation, and the mandatory live test with sanitized evidence.
-Add `GOOGLE_TOKEN_KEY` to deploy secrets before use.
+Still open after the live test: periodic full reconciliation for deleted reviews
+and key rotation. The owner's live test passed on 2026-11-27 (see below). Add
+`GOOGLE_TOKEN_KEY` to deploy secrets before use.
 
 ### Live client built — 2026-11-27
 

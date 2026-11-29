@@ -5,7 +5,7 @@ promise: the GitHub issues are the source of truth for scope and acceptance crit
 and this file says which ones to take, in what order, and what is waiting on the owner.
 **Update it in the same PR that finishes or reshapes an item** (see the last section).
 
-Last updated: 2026-11-27 (owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
+Last updated: 2026-11-27 (review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
 approvals, order and costs), #99 (native app, parked).
 
 **Current strategy: validate on the web first, for $0** (decided 2026-11-10, see
@@ -20,6 +20,8 @@ Built and on `master`:
 - **Core pipeline:** review import (CSV, Apify fetch, Google Takeout file, format confirmed
   on a real export 2026-11-25, #233), quote selection,
   weekly generation with quotas, rendered images, approval queue, draft lifecycle.
+- **Google review sync (#46):** connect a location on the Reviews page, syncs every few hours,
+  paid plans, behind `GOOGLE_REVIEW_SYNC`.
 - **Accounts:** Google, email-code, Microsoft and email+password sign-in; Sign in with Apple on
   the phone and the web (web needs owner keys, #268); mobile bearer sessions; account deletion;
   invite-only sign-up gate (`SIGNUP_MODE`, `INVITED_EMAILS`, #195); password reset and change
@@ -62,18 +64,14 @@ Take the first item that is not blocked. Each is one PR per issue (see CONTRIBUT
    Until then Buffer is the only automatic posting route and stays fully available (plan and
    account copy is already provider-neutral, #258). The live
    connect and publish test is **blocked** on #263 (Meta verification and App Review).
-2. **#46 Google Business Profile sync:** API access approved 2026-11-27 (#264); the live
-   client, owner connect flow, location picker, sync status UI (#46 part 2) and the worker
-   schedule with paid-plan copy (#46 part 3) are built behind `GOOGLE_REVIEW_SYNC`.
-   The owner's live test passed on 2026-11-27 (1 location, 17 reviews imported, 0 errors).
-   Remaining: Google's answer about reusing review text (#264) before this ships to
-   customers. **#29 real scheduler** is still blocked on owner access.
-3. **Parked until the web pilot is validated:** the native app's device checks and store
+2. **Parked until the web pilot is validated:** the native app's device checks and store
    release (#85, #86, #87, #89 device runs; #270), the phone password sign-in UI (#286, bearer
    route already exists), #95 store subscriptions, and every paid approval (#265 Apple, #266
    Google Play). The native code stays on `master` and keeps passing CI; don't add native-only
    features.
-4. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
+3. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
+
+The #29 real scheduler is still blocked on owner access.
 
 ## Owner tasks (agents do not do these)
 
@@ -82,7 +80,7 @@ The full ordered list with steps and costs is **#271**. In short:
 - **Now (free, needed for the web pilot):** #262 privacy, terms and support pages (the public URLs are `https://praiseloop.ca/privacy/`, `/terms/` and `/support/`, served by the separate `praiseloop.github.io` repo; see the legal-pages item below); #78 last
   Google sign-in check; #90 production hosting; the invite-gate env below.
 - **Optional during validation (free, slow):** #263 Meta verification and App Review (gate
-  for the #234 live test), #264 Google Business Profile API access, #222 Stripe account, CAD
+  for the #234 live test), #222 Stripe account, CAD
   product and tax setup (Business price stays unset until then).
 - **Parked until validated:** #261 individual/organization and D-U-N-S, #265 Apple ($99 USD
   a year), #266 Google Play ($25 USD once), #267 push credentials, #268 Sign in with Apple
@@ -93,6 +91,8 @@ The full ordered list with steps and costs is **#271**. In short:
   merge to `master` (CI now triggers the dev stack's Dockhand webhook after the images are pushed;
   confirm on the first merge that the dev stack pulls the new image, see development.md);
   migrations run on start (latest at time of writing: `034`).
+- **Google review sync on production (#46):** set `GOOGLE_REVIEW_SYNC=1` and `GOOGLE_TOKEN_KEY`,
+  and add `https://app.praiseloop.ca/api/google/callback` to the production Google OAuth client.
 - **Legal pages live only on the website (decided 2026-11-14 and 2026-11-23, #292).** `praiseloop.ca`
   is a static GitHub Pages site from `PraiseLoop/praiseloop.github.io`. Give Meta, Google and
   Stripe `https://praiseloop.ca/privacy/`, `/terms/` and `/support/`. Support contact is

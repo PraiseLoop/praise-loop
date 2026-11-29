@@ -353,8 +353,8 @@ takes up to a week), the Play closed test (14 days) and Google's API review
   A pilot business where the developer is a profile manager could satisfy this.
   Apply early; approval can take weeks.
 - **Google's content policy may limit review reuse.** The API policies cap cached
-  content and restrict changing it. Turning reviews into social graphics needs
-  Google's clarification before sync ships. CSV import remains the fallback.
+  content and restrict changing it. The owner decided on 2026-11-27 not to ask Google;
+  they approve every post they publish. CSV import remains the fallback.
 - **App Store review.** Apple can reject thin apps that wrap a website (guideline
   4.2). The phone flow (notifications, approval, share sheet) is native, but setup
   being web-only may draw questions. Sign in with Apple (4.8) and account deletion
