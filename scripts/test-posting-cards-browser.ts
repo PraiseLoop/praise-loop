@@ -38,6 +38,13 @@ async function main() {
           const page = await context.newPage(); const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
           await page.goto(`${base}/approval`); await page.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
           const card = (id: string) => page.getByRole("article", { name: new RegExp(`^Post #${id} `) });
+          const section = (name: RegExp) => page.getByRole("region", { name });
+          await section(/^Scheduled · 7$/).waitFor();
+          await section(/^Needs attention · 2$/).waitFor();
+          await section(/^Ready to post · 1$/).waitFor();
+          assert.equal(await section(/^Scheduled/).getByRole("article", { name: new RegExp(`^Post #${queued} `) }).count(), 1, "scheduled posts sit in Scheduled");
+          assert.equal(await section(/^Needs attention/).getByRole("article", { name: new RegExp(`^Post #${late} `) }).count(), 1, "failed posts sit in Needs attention");
+          assert.equal(await section(/^Ready to post/).getByRole("article", { name: new RegExp(`^Post #${drafted} `) }).count(), 1, "approved posts sit in Ready to post");
           await card(queued).getByText("Waiting for its time").waitFor();
           await card(sending).getByText("Sending to Instagram or Facebook…").waitFor();
           await card(waiting).getByText(/Sent — waiting for it to go out/).waitFor();
@@ -67,6 +74,8 @@ async function main() {
           // A failed post can be approved again, which clears the failed attempt.
           const again = page.waitForResponse((r) => r.url().endsWith("/api/drafts/status"));
           await card(late).getByRole("button", { name: "Approve again" }).click(); assert.equal((await again).status(), 200);
+          await page.getByRole("heading", { name: /^Ready to post · 3$/ }).waitFor();
+          await section(/^Ready to post/).getByRole("article", { name: new RegExp(`^Post #${late} `) }).waitFor();
           assert.deepEqual(errors, []); await context.close();
         } finally { await browser.close(); }
       });

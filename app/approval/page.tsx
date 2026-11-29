@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { apiFetch } from "../apiFetch";
 import { useBusiness } from "../AppShell";
 import Icon from "../ui/Icon";
 import PostingBanner from "../ui/PostingBanner";
 import { usePlan } from "../ui/usePlan";
 import { pausedBusinessMessage, weekLimitNotice } from "../../lib/planDisplay";
-import PostCard, { stageOf, type Draft, type Stage } from "./PostCard";
+import PostCard, { stageOf, type Action, type Draft, type Stage } from "./PostCard";
 
 const conflict = "This post changed somewhere else. We loaded the latest version — try again.";
 
@@ -19,6 +19,30 @@ function weekOf(now = new Date()) {
 }
 
 function plural(count: number, word: string) { return `${count} ${word}${count === 1 ? "" : "s"}`; }
+
+// One numbered section per stage the owner works through. Empty stages are not
+// rendered at all, so the page only shows the buckets that need attention.
+function PostSection({ id, title, drafts, run, busy, headingAction }: {
+  id: string;
+  title: string;
+  drafts: Draft[];
+  run: Action;
+  busy: boolean;
+  headingAction?: ReactNode;
+}) {
+  if (!drafts.length) return null;
+  return (
+    <section aria-labelledby={id} className="pl-section">
+      <div className="pl-section-head">
+        <h2 id={id} className="pl-h2">{title} <span className="pl-section-count">· {drafts.length}</span></h2>
+        {headingAction}
+      </div>
+      <div className="pl-grid">
+        {drafts.map(d => <PostCard key={d.id} draft={d} run={run} busy={busy} />)}
+      </div>
+    </section>
+  );
+}
 
 export default function ThisWeekPage() {
   const { business, status } = useBusiness();
@@ -126,24 +150,27 @@ export default function ThisWeekPage() {
           <h1 className="pl-title">{title}</h1>
           <p className="pl-lede">Made from reviews your customers left. Approve the ones you like and they’ll be lined up in your schedule.</p>
         </div>
-        {ready > 1 ? (
-          <button type="button" className="pl-btn pl-btn-primary pl-btn-lg" disabled={busy} onClick={() => void approveAll()}>
-            <Icon name="check" size={18} strokeWidth={2.4} />Approve all {ready}
-          </button>
-        ) : null}
       </header>
 
       <p role="status" className="pl-toast">{message}</p>
 
-      {pausedNote ? <p className="pl-small pl-muted" style={{ margin: 0 }}>{pausedNote} <Link href="/plans">See plans</Link></p> : null}
-      {limitNote && active.length ? <p className="pl-small pl-muted" style={{ margin: 0 }}>{limitNote} <Link href="/account">See your plan</Link></p> : null}
+      {pausedNote ? <p className="pl-small pl-muted pl-note">{pausedNote} <Link href="/plans">See plans</Link></p> : null}
+      {limitNote && active.length ? <p className="pl-small pl-muted pl-note">{limitNote} <Link href="/account">See your plan</Link></p> : null}
 
       <PostingBanner key={business.id} businessId={business.id} />
 
       {active.length ? (
-        <section aria-label="Posts for this week" className="pl-grid">
-          {active.map(d => <PostCard key={d.id} draft={d} run={run} busy={busy} />)}
-        </section>
+        <div className="pl-sections">
+          <PostSection id="needs-ok-h" title="Needs your OK" drafts={groups.ready} run={run} busy={busy}
+            headingAction={ready > 1 ? (
+              <button type="button" className="pl-btn pl-btn-primary" disabled={busy} onClick={() => void approveAll()}>
+                <Icon name="check" size={18} strokeWidth={2.4} />Approve all {ready}
+              </button>
+            ) : undefined} />
+          <PostSection id="ready-to-post-h" title="Ready to post" drafts={groups.approved} run={run} busy={busy} />
+          <PostSection id="needs-attention-h" title="Needs attention" drafts={groups.failed} run={run} busy={busy} />
+          <PostSection id="being-made-h" title="Being made" drafts={groups.making} run={run} busy={busy} />
+        </div>
       ) : !groups.scheduled.length && !groups.shared.length && !limitNote ? (
         <div className="pl-empty">
           <h2>Your next posts start with reviews</h2>
@@ -158,26 +185,16 @@ export default function ThisWeekPage() {
         </div>
       )}
 
-      {groups.scheduled.length ? (
-        <section aria-labelledby="scheduled-h" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <h2 id="scheduled-h" className="pl-h2">Scheduled</h2>
-          <div className="pl-grid">{groups.scheduled.map(d => <PostCard key={d.id} draft={d} run={run} busy={busy} />)}</div>
-        </section>
-      ) : null}
-
-      {groups.shared.length ? (
-        <section aria-labelledby="shared-h" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <h2 id="shared-h" className="pl-h2">Shared by you</h2>
-          <div className="pl-grid">{groups.shared.map(d => <PostCard key={d.id} draft={d} run={run} busy={busy} />)}</div>
-        </section>
-      ) : null}
+      {/* Only appears when automatic posting has actually produced a scheduled post. */}
+      <PostSection id="scheduled-h" title="Scheduled" drafts={groups.scheduled} run={run} busy={busy} />
+      <PostSection id="posted-h" title="Posted" drafts={groups.shared} run={run} busy={busy} />
 
       {groups.archived.length ? (
         <details className="pl-panel">
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Skipped posts ({groups.archived.length})</summary>
-          <ul style={{ listStyle: "none", padding: 0, margin: "16px 0 0", display: "flex", flexDirection: "column", gap: 12 }}>
+          <summary>Skipped posts ({groups.archived.length})</summary>
+          <ul className="pl-skipped-list">
             {groups.archived.map(d => (
-              <li key={d.id} style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+              <li key={d.id} className="pl-skipped-row">
                 <span className="pl-muted">“{d.quote_text}” — {d.author_name || "a customer"}</span>
                 <button type="button" className="pl-btn" disabled={busy} onClick={() => void run("/api/drafts/status", d, { status: "draft" })}><Icon name="undo" size={16} />Bring it back</button>
               </li>
