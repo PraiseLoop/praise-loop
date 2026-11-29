@@ -12,6 +12,10 @@ Decision log to capture architecture/product calls and why they were made.
 
 ## Log
 
+- Date: 2026-11-29
+  Decision: Getting posts out without Meta approval: the phone share sheet is the main route, with posting-day reminders (#310) and a desktop fallback (#311); Google Business Profile posts (#312) are the first automatic channel; Meta direct publishing (#234, #263) and a Meta-approved posting service (#313) are parked.
+  Why: The owner does not expect Meta to approve the app and does not want owners to need a third-party account (Buffer removed, #29). Meta allows no link that opens a new Instagram or Facebook post with the image and caption filled in, so the share sheet plus one paste is the shortest manual path. The Google Business Profile API access already approved for review sync can also publish posts to the owner's Google profile, so it needs no new approval.
+
 - Date: 2026-11-27
   Decision: Do not ask Google about reusing review text in posts; ship Google review sync as built (#46)
   Why: The owner decided not to ask Google, so that question is no longer a blocker. The owner is responsible for the content they publish and approves every post. API access was approved 2026-11-27 and the owner's live test passed (1 location, 17 reviews imported, 0 errors).
