@@ -67,11 +67,11 @@ async function main() {
           await page.getByRole("link", { name: "Connect Instagram or Facebook" }).click();
           await page.waitForURL(`${base}/connections`);
 
-          await c.query("INSERT INTO meta_connections(owner_id,status) VALUES('banner-owner','active')");
+          const conn = Number((await c.query("INSERT INTO meta_connections(owner_id,status) VALUES('banner-owner','active') RETURNING id")).rows[0].id);
           await page.goto(`${base}/approval`);
           await page.getByText("Choose where this business posts.").waitFor();
 
-          const pageId = Number((await c.query("INSERT INTO meta_pages(connection_id,page_id,name,encrypted_page_token,instagram_business_account_id,tasks,status) VALUES($1,'page-one','Synthetic Co','encrypted','ig-one',ARRAY['CREATE_CONTENT'],'active') RETURNING id")).rows[0].id);
+          const pageId = Number((await c.query("INSERT INTO meta_pages(connection_id,page_id,name,encrypted_page_token,instagram_business_account_id,tasks,status) VALUES($1,'page-one','Synthetic Co','encrypted','ig-one',ARRAY['CREATE_CONTENT'],'active') RETURNING id", [conn])).rows[0].id);
           await c.query("INSERT INTO business_meta_targets(business_id,meta_page_id,target) VALUES($1,$2,'instagram')", [business, pageId]);
           await page.reload();
           await page.getByText("Test mode: nothing is published.").waitFor();
