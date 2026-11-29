@@ -21,8 +21,8 @@ async function main() {
       await c.query("INSERT INTO auth_sessions VALUES($1,'lineup-owner',now()+interval '1 hour')", [sessionHash("lineup-session")]);
       const days = [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, time: "10:00" }));
       const business = Number((await c.query("INSERT INTO businesses(name,timezone,owner_id,posting_slots) VALUES('Synthetic lineup','UTC','lineup-owner',$1::jsonb) RETURNING id", [JSON.stringify(days)])).rows[0].id);
-      await c.query("INSERT INTO meta_connections(owner_id,status) VALUES('lineup-owner','active')");
-      const pageId = Number((await c.query("INSERT INTO meta_pages(connection_id,page_id,name,encrypted_page_token,instagram_business_account_id,tasks,status) VALUES($1,'page-one','Synthetic Co','encrypted','ig-one',ARRAY['CREATE_CONTENT'],'active') RETURNING id")).rows[0].id);
+      const conn = Number((await c.query("INSERT INTO meta_connections(owner_id,status) VALUES('lineup-owner','active') RETURNING id")).rows[0].id);
+      const pageId = Number((await c.query("INSERT INTO meta_pages(connection_id,page_id,name,encrypted_page_token,instagram_business_account_id,tasks,status) VALUES($1,'page-one','Synthetic Co','encrypted','ig-one',ARRAY['CREATE_CONTENT'],'active') RETURNING id", [conn])).rows[0].id);
       await c.query("INSERT INTO business_meta_targets(business_id,meta_page_id,target) VALUES($1,$2,'instagram')", [business, pageId]);
       const draft = Number((await c.query("INSERT INTO draft_posts(business_id,quote_text,caption_text,image_path,status) VALUES($1,'Synthetic lineup quote','Synthetic caption','/api/media/fixture.png','approved') RETURNING id", [business])).rows[0].id);
 
