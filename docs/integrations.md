@@ -292,6 +292,140 @@ connection, revocation and reconnect with an injected client and synthetic data.
 17 reviews imported, 0 errors; no review content recorded). Reconnect now clears the
 old sync stats, and the dev seeder no longer creates a fake connection.
 
+## Google Business Profile posts (#312) — checked 2026-11-29
+
+Status: feasible. The v4 `localPosts` create and get endpoints are live and the
+`business.manage` scope owners already grant for review sync covers both. An offline
+client (`createLocalPost`, `getLocalPost`) is built in `lib/integrations/googleBusiness.ts`
+and tested with an injected fake fetch. **No UI, route, worker, live call or live post
+exists yet**, and nothing here authorises a post on an owner's profile.
+
+### Official pages read (all fetched 2026-11-29)
+
+- [Create local post](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/create)
+  and [get local post](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/get).
+- [LocalPost resource](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts)
+  (fields, `LocalPostState`, `LocalPostTopicType`, `MediaItem` link) and the
+  [v4 RPC reference](https://developers.google.com/my-business/reference/rpc/google.mybusiness.v4).
+- [Create Posts on Google](https://developers.google.com/my-business/content/posts-data)
+  and [Upload media](https://developers.google.com/my-business/content/upload-photos).
+- [Quota limits](https://developers.google.com/my-business/content/limits) and
+  [FAQ](https://developers.google.com/my-business/content/faq),
+  [change log](https://developers.google.com/my-business/content/change-log),
+  [API policies](https://developers.google.com/my-business/content/policies).
+- Help centre: [create & manage posts](https://support.google.com/business/answer/7662907),
+  [posts content policy](https://support.google.com/business/answer/7213077),
+  [photo guidelines](https://support.google.com/business/answer/6103862),
+  [business-specific photos](https://support.google.com/business/answer/6123536),
+  [tips for posting media to Maps](https://support.google.com/contributionpolicy/answer/7411351).
+
+Three guessed URLs returned 404 and were not used:
+`.../reference/rest/v4/LocalPost`, `.../content/local-posts`, `.../content/quotas`.
+The resource and quota pages above replaced them.
+
+### Endpoint, support and scope
+
+- Create: `POST https://mybusiness.googleapis.com/v4/accounts/{accountId}/locations/{locationId}/localPosts`.
+  Get state: `GET .../v4/{name=accounts/*/locations/*/localPosts/*}`. List, patch,
+  delete and reportInsights also exist on the same resource.
+- **Supported, not deprecated** as of v4.9 (change log 2026-10-09). Google added
+  recurring-post support to local posts on 2026-04-07. The v4 deprecations are the
+  old `accounts`/`admins` resources, the `GET_OFFER` action type and the
+  `recurringInstanceTime` field; the Q&A API, retired 2025-11-03, is a different
+  resource. The v1 APIs own accounts and locations, not posts.
+- The create and get pages list both `plus.business.manage` and
+  `https://www.googleapis.com/auth/business.manage`. The scope our #46 connect
+  already requests is therefore sufficient; no new consent screen or scope is needed.
+
+### Body, quota and state
+
+- A standard "What's new" post needs `topicType: "STANDARD"` and a `summary`; our
+  client sends one media item, `{ "mediaFormat": "PHOTO", "sourceUrl": "<https URL>" }`.
+  `languageCode` is optional. `name`, `state` and `searchUrl` are output only.
+  Local-post media accepts `sourceUrl` only: the byte-upload flow is for location
+  media, not posts.
+- **Summary limit: unconfirmed.** The reference describes `summary` as
+  "Description/body of the local post" with no maximum, and the help pages above
+  state none. A third-party character counter reports 1,500 but explicitly marks
+  that figure unverified. The client enforces a conservative local guard of 1,500
+  JS string units (`GOOGLE_LOCAL_POST_MAX_SUMMARY`) before any call; this is our
+  choice, not a confirmed Google limit. The live test must settle it.
+- **Quota: unconfirmed for local posts.** The usage-limits page gives no number for
+  the v4 Google My Business API (it lists 300 QPM for several separate APIs, and
+  per-day caps for some Business Information writes). Quota 0 means access has not
+  been granted; a 429/`RESOURCE_EXHAUSTED` is how a limit is reported, and increases
+  go through Google's request form. Our intended volume (a handful of approved
+  posts a week) is far below any listed default, but do not hardcode a localPosts limit.
+- `LocalPostState`: `LIVE` (published), `PROCESSING` (not yet shown), `REJECTED`
+  (content-policy violation), plus `SCHEDULED` and `RECURRING`; an unspecified value
+  also exists. Read it back with `GET` on the returned `name` (or with `list`). The
+  help centre calls the same ideas Live / Pending / Not approved. A create response
+  is not proof of publication: poll until the state settles.
+
+### Images
+
+- Developer docs require local-post media to come from a URL, and the RPC error
+  codes include `PHOTO_FETCH_FAILED` and `PHOTO_UPLOAD_FAILED`, confirming Google
+  fetches the `sourceUrl` itself. The examples use HTTPS URLs. An explicit
+  "must be publicly fetchable" sentence was **not found** in the pages read; our
+  client accepts only absolute HTTPS URLs with no credentials.
+- Help-centre photo guidelines: **JPG or PNG, 10 KB–5 MB, at least 250×250**
+  (720×720 recommended). These pages describe photos added to a Business Profile;
+  they do not state that the same numbers govern a local post's `sourceUrl`, so the
+  applicability of those exact limits to local posts is **unconfirmed**. No maximum
+  dimension is stated there.
+- Our renderer writes a deterministic 1080×1080 PNG. The Meta JPEG variant is also
+  1080×1080 for a square input (fixed quality 90, 4:2:0), normally well under 5 MB.
+  Both formats and the size therefore fit the published photo guidelines; 1080 is
+  above the recommended 720 but below no published maximum. There is a moderation
+  risk: the Maps media tips discourage collages, heavily edited images and
+  superimposed text/borders, and our quote cards are text on a brand background.
+- A narrowly scoped public URL already exists: `app/api/public-media/[name]/route.ts`
+  serves a PNG or the JPEG variant with no session, keyed by a 256-bit token,
+  `no-store`/`noindex`, only while a claim is awaiting submission or publication.
+  `publicMediaUrl(token, "png" | "jpg")` in `lib/services/bufferPosting.ts` builds the
+  absolute HTTPS URL. Google could fetch it; part 2 must use a fresh token for the
+  Google post rather than assume the Meta/Buffer claim lifecycle fits, and revoke it
+  when the post settles.
+
+### Content policy relevant to us
+
+- **Contact details:** posts with unverified phone numbers, email addresses or social
+  handles may be removed. A `CALL` action button uses the profile's verified number.
+  Our captions must not add an unlisted phone number.
+- **Links:** only trusted sites; Google blocks malware, viruses, phishing and
+  pornographic links. A button should lead to a page where the customer can finish
+  the action. Our standard post sends no `callToAction`.
+- **Quoting customer reviews:** no specific rule was found in the pages read
+  (**unconfirmed**). The owner already decided on 2026-11-27 not to ask Google about
+  reusing review text; the owner approves every post and is responsible for it.
+- **Prohibited content:** respectful, family-friendly, no offensive or sexually
+  explicit material, no auto-generated or distracting text, and no content about
+  regulated goods (alcohol, tobacco, drugs, gambling, weapons, financial services,
+  and so on). A violating post reaches `REJECTED`; the reason is not exposed by the
+  API, so show a plain sentence, not provider text.
+- Third-party API policy applies: only profiles the owner owns or manages, no
+  automated use without the owner's specific consent, and the 30-day ceiling on
+  storing API content. Plain owner-facing transparency and disconnect stay mandatory.
+
+### Recommended design for part 2
+
+- **Where it appears:** an explicit "Post to Google" action on the approved draft
+  card (web first, phone later), next to the existing share/Meta actions. Show it
+  only when the business has an active Google connection with a chosen location and
+  `entitlementsFor(ownerId).limits.automaticPosting` is true; free and lapsed plans
+  see the existing plan line. Never auto-post: the owner's click is the approval.
+- **Flow and status:** use a fresh tokenized public-media URL, call `createLocalPost`,
+  persist the returned `name` and `searchUrl` on the claim through `providerDraftTransition`,
+  then poll `getLocalPost` with bounded backoff (respecting 429 `Retry-After`) until
+  `LIVE` or `REJECTED`. Show LIVE / PROCESSING / REJECTED as short sentences; never
+  show a token, caption, review text or Google error message. A timeout after the
+  create call is an unknown outcome for reconciliation, never a blind retry.
+- **Live test:** owner-approved, on the owner's own verified location with a synthetic
+  caption and the rendered image. Record only redacted evidence (post name, state,
+  date). Keep the existing off/draft/live gate: `draft` preflights without a provider
+  call, `live` posts, and Free is refused on every write path.
+
 ## Apify Google reviews stopgap (#232) — accepted 2026-11-04
 
 Status: built. One owner-approved live run on 2026-11-04, on the owner's own place with a
