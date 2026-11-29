@@ -131,6 +131,12 @@ async function seedOwner(client: PoolClient, owner: string, label: string, withD
     "INSERT INTO push_deliveries(business_id,period_start,token,count) VALUES($1,$2,$3,1)",
     [business, PERIOD, `ExponentPushToken[delivery-${owner}]`]
   );
+  // Posting-day reminder history (#310) has no owner_id, but its business and
+  // draft must cascade away with the account.
+  await client.query(
+    "INSERT INTO posting_reminders(business_id,local_date,draft_id,state,sent_at) VALUES($1,'2026-11-24',$2,'sent',now())",
+    [business, draft]
+  );
   await client.query(
     "INSERT INTO email_sign_in_codes(email,code_hash,expires_at) VALUES($1,'hash-a',now()+interval '10 minutes'),($2,'hash-b',now()+interval '10 minutes')",
     [email, alias]
@@ -277,7 +283,7 @@ async function main() {
         "google_oauth_states", "google_pending_grants",
         "apify_review_places", "apify_review_runs",
         "reviews", "draft_posts", "generation_periods", "generation_jobs",
-        "posting_slot_claims", "push_deliveries"
+        "posting_slot_claims", "push_deliveries", "posting_reminders"
       ]) {
         assert.ok(beforeA[table] > 0, `${table} has owner A data before deletion`);
       }
@@ -319,6 +325,7 @@ async function main() {
       const afterA = await ownershipCounts(client, a.owner, [a.businessId]);
       for (const [table, count] of Object.entries(afterA)) assert.equal(count, 0, `${table} still has owner A rows`);
       assert.equal((await client.query("SELECT count(*) FROM auth_users WHERE id=$1", [a.owner])).rows[0].count, "0");
+      assert.equal((await client.query("SELECT count(*) FROM posting_reminders WHERE business_id=$1", [a.businessId])).rows[0].count, "0");
       assert.equal((await client.query(
         "SELECT count(*) FROM draft_events WHERE draft_id = ANY($1::bigint[])", [a.draftIds]
       )).rows[0].count, "0");

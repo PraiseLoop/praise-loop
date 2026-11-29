@@ -8,7 +8,7 @@ import { createApiFetch } from "../lib/sessionExpiry";
 export const apiFetch = createApiFetch({
   fetchImpl: (input, init) => fetch(input, init),
   signOut: () => signOut({ redirect: false }),
-  location: () => ({ pathname: window.location.pathname, search: window.location.search }),
+  location: () => ({ pathname: window.location.pathname, search: window.location.search, hash: window.location.hash }),
   // A full load so the shell forgets the old session instead of reusing its state.
   navigate: to => window.location.assign(to)
 });

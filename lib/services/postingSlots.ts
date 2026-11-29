@@ -13,6 +13,11 @@ export function validateSlots(value:unknown):PostingSlot[]{
 }
 function formatter(zone:string){return new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});}
 function localEpoch(date:Date,fmt:Intl.DateTimeFormat){const p=fmt.formatToParts(date);const v=(k:string)=>Number(p.find(x=>x.type===k)!.value);return Date.UTC(v("year"),v("month")-1,v("day"),v("hour"),v("minute"));}
+/** Local wall-clock date (`YYYY-MM-DD`) and minute of day in `zone`. Shared with the posting-day reminder (#310). */
+export function localDayAndMinute(date:Date,zone:string):{date:string;minute:number}{
+  const p=formatter(zone).formatToParts(date);const v=(k:string)=>Number(p.find(x=>x.type===k)!.value);const pad=(n:number)=>String(n).padStart(2,"0");
+  return {date:`${v("year")}-${pad(v("month"))}-${pad(v("day"))}`,minute:v("hour")*60+v("minute")};
+}
 export function localSlotInstant(day:string,time:string,zone:string){
   const fmt=formatter(zone),target=Date.parse(`${day}T${time}:00Z`);
   const offsets=new Set([-36,-24,-12,0,12,24,36].map(h=>{const t=target+h*3600000;return localEpoch(new Date(t),fmt)-t;}));

@@ -44,6 +44,9 @@ export type RunResult = {
 };
 export type Action = (path: string, draft: Draft, extra?: Record<string, unknown>) => Promise<RunResult>;
 
+/** The anchor used by the posting-day reminder's link to land on this card. */
+export function postCardId(draftId: number | string) { return `post-${draftId}`; }
+
 export function stageOf(draft: Draft): Stage {
   if (draft.status === "archived") return "archived";
   if (draft.status === "shared") return "shared";
@@ -91,6 +94,23 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
   const [caption, setCaption] = useState(draft.caption_text);
   const [editing, setEditing] = useState(false);
   useEffect(() => setCaption(draft.caption_text), [draft.caption_text]);
+
+  // The reminder email links to /approval?businessId=…#post-<id>. Cards only
+  // exist once drafts load, so check the hash here (and on later hash changes)
+  // and mark/scroll that card rather than the top of the page.
+  const [targeted, setTargeted] = useState(false);
+  useEffect(() => {
+    const id = postCardId(draft.id);
+    const check = () => {
+      if (window.location.hash.slice(1) !== id) return;
+      setTargeted(true);
+      document.getElementById(id)?.scrollIntoView({ block: "center" });
+    };
+    check();
+    window.addEventListener("hashchange", check);
+    return () => window.removeEventListener("hashchange", check);
+  }, [draft.id]);
+
   const changed = caption !== draft.caption_text;
   const editable = stage === "ready" || (stage === "approved" && editing);
   const [badgeClass, badgeText] = badges[stage];
@@ -247,7 +267,7 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
   }
 
   return (
-    <article className="pl-card" aria-label={`Post #${draft.id} from ${draft.author_name || "a customer"}`}>
+    <article id={postCardId(draft.id)} className={`pl-card${targeted ? " pl-card-target" : ""}`} aria-label={`Post #${draft.id} from ${draft.author_name || "a customer"}`}>
       <div className="pl-card-media">
         {draft.image_path && stage !== "making" ? (
           <img src={draft.image_path} alt={`Quote card: ${draft.quote_text}`} />

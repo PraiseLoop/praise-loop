@@ -192,15 +192,16 @@ async function main() {
       headers: { authorization: `Bearer ${session.token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
-    assert.deepEqual(await (await route.GET(request("GET"))).json(), { weeklyEmailEnabled: true });
+    const both = { weeklyEmailEnabled: true, postingReminderEnabled: true };
+    assert.deepEqual(await (await route.GET(request("GET"))).json(), both);
     const disabled = await route.PATCH(request("PATCH", { weeklyEmailEnabled: false }));
     assert.equal(disabled.status, 200);
-    assert.deepEqual(await disabled.json(), { weeklyEmailEnabled: false });
+    assert.deepEqual(await disabled.json(), { weeklyEmailEnabled: false, postingReminderEnabled: true });
     assert.equal((await client.query("SELECT weekly_email_enabled FROM auth_users WHERE id='weekly-a'")).rows[0].weekly_email_enabled, false);
-    assert.deepEqual(await (await route.GET(request("GET"))).json(), { weeklyEmailEnabled: false });
+    assert.deepEqual(await (await route.GET(request("GET"))).json(), { weeklyEmailEnabled: false, postingReminderEnabled: true });
     assert.equal((await route.PATCH(request("PATCH", { weeklyEmailEnabled: "yes" }))).status, 400);
     assert.equal((await route.PATCH(request("PATCH", {}))).status, 400);
-    assert.deepEqual(await (await route.PATCH(request("PATCH", { weeklyEmailEnabled: true }))).json(), { weeklyEmailEnabled: true });
+    assert.deepEqual(await (await route.PATCH(request("PATCH", { weeklyEmailEnabled: true }))).json(), both);
     // Turning the owner's switch back on does not resend an already-claimed period.
     assert.deepEqual(await emailTick({ transport: recording().transport, now }), { sent: 0 });
 

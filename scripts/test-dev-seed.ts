@@ -27,7 +27,7 @@ const DEPLOY = {
 async function snapshot(client: PoolClient, media: string) {
   const rows = async (sql: string) => (await client.query(sql)).rows;
   return {
-    owners: await rows("SELECT id,email,name,weekly_email_enabled FROM auth_users ORDER BY id"),
+    owners: await rows("SELECT id,email,name,weekly_email_enabled,posting_reminder_enabled FROM auth_users ORDER BY id"),
     methods: await rows("SELECT owner_id,provider,provider_account_id,email FROM auth_accounts ORDER BY owner_id,provider"),
     passwords: await rows("SELECT owner_id,email,scrypt_n,scrypt_r,scrypt_p,key_length,verified_at IS NOT NULL verified FROM password_credentials ORDER BY owner_id"),
     plans: await rows("SELECT owner_id,plan,source FROM owner_plans ORDER BY owner_id"),
@@ -145,6 +145,7 @@ async function main() {
       assert.equal(one.plans.some(p => p.owner_id === "dev-owner-business"), false, "the subscription demo has no same-plan manual grant");
       assert.equal((await client.query("SELECT count(*)::int n FROM auth_accounts WHERE provider='email' AND owner_id='dev-owner-email'")).rows[0].n, 1);
       assert.equal(one.owners.every(o => String(o.email).endsWith(".invalid")), true, "synthetic emails only");
+      assert.equal(one.owners.every(o => o.posting_reminder_enabled === true), true, "local demo owners keep reminders on");
       assert.equal(one.owners.find(o => o.id === "dev-owner-free")!.name, null, "the Free demo owner has no name for the profile empty state");
       assert.equal(one.owners.find(o => o.id === "dev-owner")!.name, "Demo Owner");
 
@@ -202,6 +203,7 @@ async function main() {
       assert.deepEqual(await signInWithPassword("demo-business@praiseloop.invalid", DEPLOY_PASSWORD, "203.0.113.30"), { ok: true, ownerId: "dev-owner-business" });
       assert.equal((await signInWithPassword("demo-password@praiseloop.invalid", "synthetic-demo-password-159", "203.0.113.31")).ok, false, "the repo password no longer works after a deploy seed");
       assert.equal((await client.query("SELECT count(*)::int n FROM auth_users WHERE id LIKE 'dev-owner%' AND weekly_email_enabled")).rows[0].n, 0);
+      assert.equal((await client.query("SELECT count(*)::int n FROM auth_users WHERE id LIKE 'dev-owner%' AND posting_reminder_enabled")).rows[0].n, 0);
       assert.equal((await client.query("SELECT count(*) n FROM businesses WHERE owner_id='real-owner'")).rows[0].n, "1", "deploy mode leaves real owners alone");
       assert.equal((await client.query("SELECT count(*)::int n FROM password_credentials WHERE owner_id='real-owner'")).rows[0].n, 0);
     });
