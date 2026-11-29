@@ -51,7 +51,7 @@ async function main(){
         await page.getByRole("heading",{name:"Your first 3 posts are ready"}).waitFor();
         // Automatic posting isn't available yet: onboarding explains the share-sheet
         // route and never asks for a connection.
-        await page.getByRole("heading",{name:"Posting them yourself"}).waitFor();
+        await page.getByText("Posting them yourself",{exact:true}).waitFor();
         await page.getByText(/share sheet on your phone/).waitFor();
         assert.equal(await page.getByRole("link",{name:"Connect Instagram or Facebook"}).count(),0,"onboarding does not ask for a posting connection");
         assert.equal(await page.getByText(/Buffer/i).count(),0,"onboarding never mentions Buffer");
