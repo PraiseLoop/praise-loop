@@ -75,7 +75,7 @@ assert.match(page, /ProPlanCta/, "the Pro card must offer the web upgrade");
 assert.match(read("app/account/page.tsx"), /\["Google review sync", limits\.reviewSync \? "Included" : "Not included"\]/, "the account page must show review sync as shipped");
 assert.match(read("app/account/page.tsx"), /\["Automatic posting", plannedOrNo\(limits\.automaticPosting\)\]/, "the account page must show automatic posting as planned");
 assert.match(read("mobile/src/queue/planSummary.ts"), /Google review sync: \$\{featureState\(limits\.reviewSync\)\}/, "the phone must show review sync as shipped");
-assert.match(read("mobile/src/queue/planSummary.ts"), /Automatic posting: \$\{plannedState\(limits\.automaticPosting\)\}/, "the phone must show automatic posting as planned");
+assert.match(read("mobile/src/queue/planSummary.ts"), /Automatic posting: \$\{plannedState\(!!limits\.automaticPosting\)\}/, "the phone must show automatic posting as planned");
 assert.doesNotMatch(page, /Upgrade to Business/i, "Business pricing is open (#222), so it has no upgrade button");
 
 // Prices wait for a recorded decision. When docs/decisions.md records pricing, the
