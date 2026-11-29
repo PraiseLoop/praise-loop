@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { log } from "../../../../lib/log";
-import { resolvePublicImage } from "../../../../lib/services/bufferPosting";
+import { resolvePublicImage } from "../../../../lib/services/postingWorker";
 import { mediaRoot } from "../../../../lib/services/media";
 
 export const dynamic = "force-dynamic";
 
-// PUBLIC by design (#29, #234): Buffer, Instagram and Facebook fetch the image over plain HTTPS
+// PUBLIC by design (#234): Instagram and Facebook fetch the image over plain HTTPS
 // with no session. The only credential is the 256-bit token in the address. A token works only
 // while its post is awaiting submission or publication (and never past its expiry); it is
 // revoked afterwards. Draft filenames are never exposed, and every miss is the same 404.

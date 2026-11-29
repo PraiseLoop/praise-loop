@@ -24,9 +24,9 @@ const OWNER_SUBSCRIPTIONS: Partial<Record<DevOwnerKey, { provider: string; exter
 };
 const OWNER_IDS = Object.values(DEV_OWNERS).map(owner => owner.id);
 
-// No Buffer connection is seeded (#29): a fake connection would need real
-// encrypted tokens and would make the demo claim an account it does not have.
-// Connecting is an owner action against their own Buffer account.
+// No posting connection is seeded: direct Meta publishing needs the owner's own
+// approved app and Page tokens, and automatic posting isn't offered yet anyway.
+// Approved demo drafts are for the share-sheet flow.
 
 // Owner transitions per final status as [reason, from, to]; a failed draft has none.
 const HISTORY: Record<DraftStatus, [string, string, string][]> = {

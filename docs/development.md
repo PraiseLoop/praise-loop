@@ -226,86 +226,52 @@ from that network, so run only this container and cloudflared on it.
 
 ## Supervised draft-mode posting test (#207)
 
-This is the first real Buffer round trip: an approved post is submitted to the owner's own
-Buffer account as a **draft**, so nothing is published. Run it on an established **Business
-Instagram** channel, with the account owner's agreement, never a throwaway account. Direct
-Instagram/Facebook publishing (#234) uses the same gate and worker, but its setup screen and
-live Graph client are not built and this test has **not** been run against Meta.
+This test is **parked**. The only automatic route left after the 2026-11-27 removal is direct
+Instagram/Facebook publishing (#234), which needs the owner's Meta app, Business Verification and
+App Review (#263). None of that has been applied for, and there is no live Graph client, so there
+is no live round trip to run. Owners post approved drafts through the phone share sheet meanwhile.
 
-### Before you start
-
-- `BUFFER_POSTING_MODE=draft` for **both** web and worker. They read the value independently, so
-  changing only one leaves the other on its old mode. In Compose set it in `.env` or the stack
-  environment, then restart both services.
-- `BUFFER_CLIENT_ID`, `BUFFER_CLIENT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY` on web, and
-  `NEXTAUTH_URL` as an `https://` address. Buffer must be able to fetch
-  `https://<host>/api/public-media/<token>.png` from the internet; on the home dev stack the
-  Cloudflare rule that limits `dev.praiseloop.ca` must also allow `/api/public-media/`. A
-  plain `http://localhost` setup fails with `media_url_unavailable`.
-- `APP_ENV=dev` on web and worker for the verbose log lines below (optional, but use it for this
-  test).
-- The owner's effective plan must be **Pro or Business**. `automaticPosting` is false on Free and
-  on an expired plan, so the test is refused before any Buffer call.
-- The worker is running. Its posting tick is part of the normal worker loop
-  (`DRAFT_PIPELINE_INTERVAL_MS`, default 60000).
+The local equivalent is the fake-client suite, which makes no external call:
 
 ```sh
-# .env, or the stack environment in Dockhand
-BUFFER_POSTING_MODE=draft
-APP_ENV=dev
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/effective_memory \
+TEST_REDIS_URL=redis://localhost:6379 npm test
 ```
 
-### Steps
+`scripts/test-meta-publish.ts` and `scripts/test-posting-worker.ts` seed synthetic owners, pages
+and drafts, inject a fake Meta client and check the full state machine, the gate, retries,
+idempotency and the public media link. `scripts/test-meta-connections-browser.ts` walks
+`/connections` in a production build with no Meta credentials and asserts that no request goes to
+Meta.
 
-1. **Connect Buffer and choose the channel.** Sign in to the web app, open the profile menu and
-   choose **Connections** (`/connections`), then press **Connect Buffer** and finish Buffer's
-   consent screen. When **Connected** appears, use the **Channels** section to choose the
-   business's **Business Instagram** channel. A personal account is listed with “This looks like
-   a personal Instagram account…” and cannot post automatically; choose a different channel.
-   There is no Meta target picker yet: #234 has only the backend and worker.
-2. **Approve one post.** On **This week** (`/approval`), press **Approve** on a post marked
-   **Ready for review**. It now shows **Approved**.
-3. **Add a time about 10 minutes ahead.** Open **Schedule** (`/schedule`). Under **When to post**,
-   tick the business's current weekday and set the time input to about 10 minutes from now in the
-   business timezone shown next to the heading, then press **Save posting schedule**. The time must
-   appear under **Upcoming times**; if it does not, it has already passed — use a later time today
-   or the next day's weekday. “When to post” stores a weekday and local time, not a date.
-4. **Line it up and confirm.** Under **Line up approved posts**, tick the approved post and press
-   **Confirm selected posting slots**. The card becomes **Scheduled** and the tile says
-   **Waiting for its time**. Nothing has been sent to Buffer yet.
-5. **Let the worker submit it.** At the due time the worker sends the post to Buffer in draft
-   mode. The post goes back to **Approved**, and the Approval card and Schedule's **Recently
-   sent** section show **Saved as a draft in Buffer**, with **Test mode: nothing was posted. Find
-   it in Buffer.** If the worker was down for more than two hours past the time, it is not sent
-   late: the card shows **It was more than 2 hours past its time, so it wasn’t sent.**
-6. **Clean up.** Find that draft in Buffer and delete it. Set `BUFFER_POSTING_MODE` back to `off`
-   on **both** web and worker and restart them. That is the safe default; queued posts then wait
-   and become `missed` after two hours.
+### Before a live test can be attempted (owner tasks)
+
+- `POSTING_MODE=draft` for **both** web and worker. They read the value independently, so changing
+  only one leaves the other on its old mode. The old name `BUFFER_POSTING_MODE` is still read when
+  `POSTING_MODE` is unset, so existing deployments keep their behaviour; set the new name on both
+  services. `off` is the safe default.
+- `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI` (or an https `NEXTAUTH_URL`) and
+  `CREDENTIAL_ENCRYPTION_KEY` on web, plus the owner's approved app and Page. Meta must be able to
+  fetch `https://<host>/api/public-media/<token>.jpg` from the internet; on the home dev stack the
+  Cloudflare rule that limits `dev.praiseloop.ca` to the home network must also allow
+  `/api/public-media/`. A plain `http://localhost` setup fails with `media_url_unavailable`.
+- `APP_ENV=dev` on web and worker for verbose logs (optional).
+- The owner's effective plan must be **Pro or Business**. `automaticPosting` is false on Free and
+  on an expired plan, so a queued post is refused before any provider call.
+- The worker is running. Its posting tick is part of the normal worker loop
+  (`DRAFT_PIPELINE_INTERVAL_MS`, default 60000).
 
 ### What each mode does
 
 | Value | Worker | Scheduling | Result |
 | --- | --- | --- | --- |
-| `off` (default; any unknown value) | Makes no provider call and logs `posting_gate_off` | `POST /api/posting-slots/assign` answers 503, “Automatic posting is not switched on yet” | Nothing is sent |
-| `draft` | Buffer: sends the post with `saveToDraft`, records the claim as `drafted`, and returns the draft to `approved`. Meta: runs the preflight only and creates no container | Confirm normally | Buffer has a draft, nothing is published. Buffer card: **Saved as a draft in Buffer**. Meta card: **Test mode: nothing was posted** |
-| `live` | Publishes through the chosen provider and reconciles the result | Confirm normally | A real post. Do not use it for this test |
+| `off` (default; any unknown value) | Makes no provider call and logs `posting_gate_off` | `POST /api/posting-slots/assign` answers 503 | Nothing is sent |
+| `draft` | Runs the preflight only, creates no container, records the claim as `drafted` and returns the draft to `approved` | Confirm normally | Card: **Test mode: nothing was posted** |
+| `live` | Publishes to the chosen Meta target and records the result | Confirm normally | A real post. Do not use it before owner approval |
 
 The comparison is case-insensitive and trims spaces; anything other than `draft` or `live`,
-including a typo, is treated as `off`.
-
-### Plan and provider limits
-
-- The app's limit is `automaticPosting` in `lib/services/entitlements.ts`: false on Free, true on
-  Pro and Business. An expired paid plan reads as Free. It is checked when connecting Buffer,
-  choosing a channel, confirming a slot, and again in the worker under the claim lock. A Free
-  owner is refused when connecting (403) or confirming a slot (a 403 result for that post), and
-  the worker ends a queued post with `plan_required`; no Buffer call is made.
-- Buffer's own free plan allows **10 scheduled posts and 1,000 API requests per channel per
-  month**. This test uses one draft, and the later status checks count against the request
-  allowance. The owner uses their own free Buffer account; this is separate from the PraiseLoop
-  plan.
-- A **Business** Instagram channel can post automatically. A Creator account is allowed only if
-  Buffer reports it as `business`; a personal one is notification-only and refused.
+including a typo, is treated as `off`. `POSTING_MODE` wins over `BUFFER_POSTING_MODE` when both are
+set.
 
 ### What to look for in the logs (`APP_ENV=dev`)
 
@@ -314,34 +280,28 @@ API request, worker tick and posting decision is shown. Logs never contain token
 review text or email addresses.
 
 - **Web start:** `web_started` with `appEnv: "dev"`, `postingMode: "draft"`,
-  `bufferClientConfigured: true`, `encryptionKeyConfigured: true` and `nextauthUrlIsHttps: true`.
-  A false here explains most failures before posting starts.
-- **Web requests:** each API request, and `buffer_connect_failed` with a `step` and short error
-  name if the OAuth exchange fails. A server error is `request_failed`.
+  `encryptionKeyConfigured: true` and `nextauthUrlIsHttps: true`. A false explains most failures.
+- **Web requests:** each API request as `request_failed` on a server error; Meta connect failures
+  log `meta_connect_failed` with a short `step` and error name.
 - **Worker start:** `worker_started` with `appEnv: "dev"`, `postingMode: "draft"`,
-  `bufferConfigured: true` and `mediaBaseIsHttps: true`.
-- **Worker ticks:** `posting_tick_start` with `mode: "draft"`, then when the time comes
-  `posting_submit_started`, `posting_submit_accepted` and `posting_claim_settled` with
-  `to: "drafted"`, `draftStatus: "approved"` and `provider: "buffer"`.
+  `metaConfigured: true` and `mediaBaseIsHttps: true`.
+- **Worker ticks:** `posting_tick_start` with `mode: "draft"`, then `posting_submit_started` and
+  `posting_claim_settled` with `to: "drafted"`, `draftStatus: "approved"` and `provider: "meta"`.
 - **Gate off:** `posting_gate_off` every tick means the worker is not seeing `draft`; fix its
   environment and restart it.
-- **Failure:** `posting_submit_failed` carries a short `kind` and error fields, and
-  `posting_status_check_failed` means a later status read failed but the post state was not
-  changed.
+- **Failure:** `posting_submit_failed` carries a short `kind` and error fields.
 
 ### If it fails, send this
 
 Include the date and time with the business timezone, the business and draft ids, the mode on
-**both** web and worker, and the scheduled time. Copy the relevant `posting_*`,
-`buffer_connect_failed` and `request_failed` lines from both containers (from a run with
-`APP_ENV=dev`), plus the exact Approval-card and Schedule wording and whether a draft appeared in
-Buffer. Say which channel type Connections shows (for example Instagram/Business) and whether
-`worker_started` reported `mediaBaseIsHttps: true` and `bufferConfigured: true`.
+**both** web and worker, and the scheduled time. Copy the relevant `posting_*`, `meta_connect_failed`
+and `request_failed` lines from both containers (from a run with `APP_ENV=dev`), plus the exact
+Approval-card and Schedule wording. Say what `/connections` shows for the target and whether
+`worker_started` reported `mediaBaseIsHttps: true` and `metaConfigured: true`.
 
-**Never send** Buffer access or refresh tokens, `BUFFER_CLIENT_SECRET`,
-`CREDENTIAL_ENCRYPTION_KEY`, session cookies or `Authorization` headers, an OAuth `code`,
-`state` or verifier, captions, review text or email addresses. Sanitized ids, times, states and
-short error codes are enough to diagnose the test.
+**Never send** Meta access or refresh tokens, `CREDENTIAL_ENCRYPTION_KEY`, session cookies or
+`Authorization` headers, an OAuth `code` or `state`, captions, review text or email addresses.
+Sanitized ids, times, states and short error codes are enough to diagnose the test.
 
 ## Quickstart — all containers (production-style)
 
@@ -391,10 +351,9 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 | `APIFY_REVIEW_RUN_INTERVAL_HOURS` | no | One Apify run per business per interval on every plan (default `24`). A failed or timed-out run can be retried |
 | `APIFY_MAX_CHARGE_USD` | no | Apify's `maxTotalChargeUsd` for every run (default `0.50`). This is a spend cap on the owner's own Apify account |
 | `MEDIA_ROOT` | no | Where rendered draft images are written/served (default `private-media`, the owner-protected `generated_media` volume mount in Compose; host upgrades must move existing images there as described in [auth.md](auth.md)) |
-| `BUFFER_CLIENT_ID` / `BUFFER_CLIENT_SECRET` | for Buffer connect | Confidential Buffer app client (#29). Missing either, `CREDENTIAL_ENCRYPTION_KEY` or a redirect base makes `POST /api/buffer/connect` answer 503. Never commit the secret |
-| `BUFFER_REDIRECT_URI` | no | Optional override; defaults to `${NEXTAUTH_URL}/api/buffer/callback`. Must match Buffer's registered redirect URI exactly |
-| `BUFFER_POSTING_MODE` | no | `off` (default), `draft` or `live`; anything else is treated as `off`. `draft` saves Buffer posts as drafts (Meta runs the preflight only), `live` publishes. Web and worker read it separately, so set both. See [the supervised draft-mode test](#supervised-draft-mode-posting-test-207) |
-| `CREDENTIAL_ENCRYPTION_KEY` | for provider tokens | 32 random bytes, base64. Encrypts Buffer tokens, Meta Page tokens and the Buffer PKCE verifier at rest. Changing it makes stored tokens undecryptable, so owners must reconnect |
+| `POSTING_MODE` | no | `off` (default), `draft` or `live`; anything else is treated as `off`. `draft` runs the Meta preflight only and publishes nothing, `live` publishes. Web and worker read it separately, so set both. See [the supervised draft-mode test](#supervised-draft-mode-posting-test-207) |
+| `BUFFER_POSTING_MODE` | no | Legacy fallback for the gate, read **only** when `POSTING_MODE` is unset, so existing deployments keep their behaviour. Do not use it in new deployments |
+| `CREDENTIAL_ENCRYPTION_KEY` | for provider tokens | 32 random bytes, base64. Encrypts Meta Page tokens at rest. Changing it makes stored tokens undecryptable, so owners must reconnect |
 | `META_APP_ID` / `META_APP_SECRET` | for Meta connect | Business-type Meta app credentials (#234, [integrations.md](integrations.md)). Missing either, the encryption key or a redirect base makes `POST /api/meta/connect` answer 503. Never commit the secret |
 | `META_REDIRECT_URI` | no | Optional override; defaults to `${NEXTAUTH_URL}/api/meta/callback`. Must match the Facebook app's redirect URI exactly |
 | `META_CONFIG_ID` | no | Optional Facebook Login for Business configuration id; when set it replaces the scope list with the permissions configured in the app dashboard |
@@ -614,13 +573,12 @@ long token-like string, so a careless call site still cannot leak; `scripts/test
 Where to look:
 
 - On start, `web_started` and `worker_started` list how the process was configured (presence only), so
-  a missing `BUFFER_CLIENT_SECRET`, an `http://` `NEXTAUTH_URL` or `postingMode: "off"` is visible at once.
+  a missing `META_APP_SECRET`, an `http://` `NEXTAUTH_URL` or `postingMode: "off"` is visible at once.
 - A server error in any API route is always logged as `request_failed` (it used to be swallowed).
-- Connecting Buffer: a failed step logs `buffer_connect_failed` with the `step`
-  (`token_request_rejected`, `token_response_unusable` with `missingFields`, `organization_lookup_*`,
-  `verifier_cannot_be_decrypted`, ...), the HTTP status and Buffer's short error name.
-- Posting: `posting_submit_started`, `posting_submit_accepted`, `posting_claim_settled`,
-  `posting_status_checked`, and `posting_gate_off` when `BUFFER_POSTING_MODE` stops everything.
+- Connecting Meta: a failed step logs `meta_connect_failed` with a short `step`, the HTTP status
+  and Meta's short error name; it never logs a token, code or state.
+- Posting: `posting_submit_started`, `posting_claim_settled`, and `posting_gate_off` when
+  `POSTING_MODE` stops everything.
 
 ### Log rotation
 

@@ -282,15 +282,14 @@ export default function Onboarding() {
                 </article>
               ))}
             </div>
-            {/* Optional: onboarding never requires a posting connection. Posts wait in
-                the approval queue until the owner connects Instagram, Facebook or Buffer. */}
+            {/* Automatic posting is not available yet, so onboarding never asks for a
+                connection. Approved posts wait in the queue for the owner's share sheet. */}
             <section className="pl-panel" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-              <strong>Want us to publish for you?</strong>
+              <strong>Posting them yourself</strong>
               <span className="pl-muted">
-                You can connect Instagram or Facebook now, but it’s optional. Until you do, your
-                approved posts stay in the approval queue and you can post them from your phone.
+                Your approved posts stay in the approval queue. Post them from the share sheet on
+                your phone — nothing is published for you automatically yet.
               </span>
-              <Link href="/connections" className="pl-btn" style={{ alignSelf: "flex-start" }}>Connect Instagram or Facebook</Link>
             </section>
           </div>
         ) : null}

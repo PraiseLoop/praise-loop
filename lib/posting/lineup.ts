@@ -11,7 +11,7 @@ export function holdsSlot(draft: LineupDraft): boolean {
   return draft.status === "scheduled" && !!draft.scheduled_for && HOLDING.has(String(draft.provider_state));
 }
 
-/** Posts that have an outcome to show (posted, saved as a Buffer draft, or not posted), newest first. */
+/** Posts that have an outcome to show (posted, not posted, or a test-mode result), newest first. */
 export function recentResults(drafts: LineupDraft[]): LineupDraft[] {
   return drafts
     .filter(d => !holdsSlot(d) && postingView(d) !== null && ["published", "approved", "failed"].includes(String(d.status)))

@@ -104,172 +104,18 @@ network.
    suppression outside the repo. Keep provider responses, recipients and codes out of
    logs and never reveal whether an address has an account.
 
-## Buffer feasibility gate (#29) — checked 2026-10-15
+## Removed integration: Buffer (#29) — decided 2026-11-27
 
-Status: BLOCKED; no owner-authorized Buffer account/client/channel or public test
-media origin is configured in this session. This PR completes research and removes
-false stub success only, not the integration. Keep #29 open and this PR draft until
-provider implementation/live acceptance is supplied. No external post was attempted.
-
-### Verified official interfaces
-
-- [Quick start](https://developers.buffer.com/guides/getting-started.html): GraphQL
-  at https://api.buffer.com. Personal API keys act on the owner's account; do not
-  share one global key across customers.
-- [Authentication](https://developers.buffer.com/guides/authentication.html): SaaS
-  clients use owner OAuth authorization-code + PKCE, registered redirect URI,
-  state validation, account:read/posts:read/posts:write and offline_access. Refresh
-  tokens rotate on each use; refreshing must hold a durable per-connection lock.
-- [Posts and scheduling](https://developers.buffer.com/guides/posts-and-scheduling.html):
-  customScheduled + dueAt UTC submits future posts in advance. Scheduled is distinct
-  from sent/error. Supported services include Instagram and others; choose and
-  verify ONE channel before implementation claims.
-- [Image posts](https://developers.buffer.com/examples/create-image-post.html):
-  asset image URLs must be provider-fetchable. Private /api/media owner cookies
-  cannot be used. Plan narrowly scoped, expiring capabilities for one immutable
-  approved artifact; never make draft filenames generally public/enumerable.
-- [Rate limits](https://developers.buffer.com/guides/api-limits.html): use response
-  Retry-After/RateLimit data with bounded backoff; quotas depend on plan/client.
-  Recheck actual limits at connection time; do not hardcode these as posting limits.
-
-No idempotency or reconciliation guarantee is assumed from the createPost examples.
-An accepted request followed by a timeout/local write failure is ambiguous: persist
-an unknown outcome for manual/provider reconciliation, never blindly create again.
-Verify current deletion/cancel and any reschedule contract with the registered
-client; refuse unsupported changes instead of changing local dates alone.
-
-### Exact owner actions to unblock
-
-1. Select one permitted test channel/account and register a confidential OAuth app
-   in Buffer Settings → API with a canonical callback URL. Confirm API/channel access.
-2. Make client ID/secret and a separate encryption key available via runtime secret
-   configuration (not this repo/chat/logs). Use authenticated encryption at rest,
-   owner/business-bound associated data, and a documented key rotation process.
-3. Authorize the selected business connection in the app once implemented; select
-   organization/channel, verify it belongs to that connection, and provide a public
-   HTTPS test media origin for the capability route. Keep ordinary media private.
-4. Explicitly authorize one externally visible synthetic test post, its channel and
-   scheduled time before any write. Record redacted external ID/state evidence,
-   verify sent/error reconciliation, and confirm cancel/reschedule/disconnect behavior.
-
-### Remaining implementation / merge gate
-
-Owner OAuth connect/select/disconnect and encrypted credential storage with rotating
-refresh locking are built (see “Connecting Buffer” below); the remaining gate is
-durable submit/reconcile/cancel jobs in the existing worker;
-validated channel/media handling; unique local claims and persisted external IDs;
-bounded retries with ambiguity handling; explicit provider-aware lifecycle/audit.
-Fixtures must cover auth/429/timeout-after-acceptance/media failure/concurrent workers,
-future times, cancel/reschedule, reconciliation and ownership. Live test above remains
-mandatory. A fake adapter alone does not complete #29.
-
-Scheduling fails closed unless `BUFFER_POSTING_MODE` is `draft` or `live` (see
-[features.md](features.md#posting-through-buffer-29-part-3)). The legacy CLI no longer queries content,
-logs captions/reviews, or marks local rows scheduled. A test-only fake cannot represent real publication.
-
-### Partial implementation (adapter + credential encryption, unverified live)
-
-`lib/integrations/buffer.ts` is a Buffer GraphQL adapter tested only against mocked
-`fetch` (`scripts/test-buffer.ts`). `submitPost` sends `mode: shareNow` with `schedulingType: automatic`
-and the required `needsApproval: false` (found by introspecting Buffer's schema on 2026-11-02; the earlier
-adapter omitted it and would have been rejected), plus `saveToDraft: true` in draft mode. For an Instagram
-channel it also sends `metadata.instagram` with `type: "post"` and `shouldShareToFeed: true`: Buffer's first
-real call (2026-11-04) was refused with "Instagram posts require a type (post, story, or reel)", and both
-fields are required by `InstagramPostMetadataInput`. Other networks get no metadata until one is tested. It never uses
-`customScheduled` or Buffer's queue. It refuses incomplete drafts before any network call, retries only 429
-(bounded, a Retry-After over 60s is surfaced instead of retried), maps 401/403, `UnauthorizedError` and
-`ChannelRefreshRequired` to an auth error, maps only Buffer's refusal types (`InvalidInputError`,
-`NotFoundError`, `LimitReachedError`, `DuplicateError` and their `Post*` forms) to a rejection, and treats
-timeout/5xx/unreadable responses and `UnexpectedError`/`RestProxyError` as `SchedulerAmbiguous` (never
-auto-resubmitted). `getPostStatus` reads `post(input:{id})` (status, externalLink, sentAt, error message).
-`lib/integrations/credentials.ts` provides AES-256-GCM encryption with owner-bound AAD, keyed by
-`CREDENTIAL_ENCRYPTION_KEY` (32 bytes base64).
-Built in #29 part 3: the worker submit/reconcile, unguessable per-draft image links, cancel, and the
-off/draft/live gate. Still open: the phone and web status display, resolving `unknown` posts, and the
-owner-approved live test.
-
-## Connecting Buffer (#29, backend part 1) — built 2026-11-01
-
-Status: the Connect backend exists and is covered by mocked-fetch tests. The web
-connections screen exists (#29 part 2). There is no phone UI, no posting, no
-scheduling, no media URL and no worker change yet. Nothing here has been run
-against a live Buffer account or client.
-
-### Flow
-
-1. `POST /api/buffer/connect` (signed-in owner, owner-wide) mints 32 random bytes
-   of `state` and a PKCE `code_verifier`, stores only the SHA-256 hash of the state
-   and the verifier encrypted with `CREDENTIAL_ENCRYPTION_KEY`, and returns the
-   Buffer authorize URL. States live ten minutes and are single use.
-2. The browser goes to `https://auth.buffer.com/auth` with `client_id`,
-   `redirect_uri`, `response_type=code`, `scope`, `state`,
-   `code_challenge`, `code_challenge_method=S256` and `prompt=consent`.
-   The scope is `posts:read posts:write account:read offline_access`;
-   `offline_access` is what makes Buffer return a refresh token, but on the first real connect
-   (2026-11-03) it was not granted and the token response had no `refresh_token` until `prompt=consent`
-   was added, as in Buffer's own example URL. Buffer's docs do not explain the dependency.
-3. Buffer redirects to `GET /api/buffer/callback` (allow-listed as a public route
-   because the redirect has no bearer token or CSRF header, but it requires the
-   browser's own session: it must belong to the owner who started the flow, or
-   nothing is consumed, contacted or stored. This blocks login CSRF, where a victim
-   is tricked into finishing an attacker's flow. The web app and the callback share
-   one host, so the cookie is present). The route consumes the state row atomically, exchanges
-   the code at `https://auth.buffer.com/token` (form encoded, with
-   `client_secret` and `code_verifier`), reads the owner's organization and stores
-   the encrypted access and refresh tokens. It always answers with a `302` to
-   `${NEXTAUTH_URL}/connections?buffer=<outcome>`, where outcome is `connected`,
-   `denied`, `expired`, `failed` or `not_configured`. A token, code, state or
-   provider error text never appears in the redirect.
-4. `GET /api/buffer/connection` reports `{ connected, status, channels }` and
-   `DELETE` disconnects. `GET|PUT|DELETE /api/businesses/:id/buffer-channel`
-   reads, selects or clears the one Instagram/Facebook channel a business posts
-   to. A selected channel must appear in a fresh channel list; another owner's
-   business is a 404 and writes nothing.
-
-The callback uses the existing process-memory failed-attempt limiter
-(`lib/mobileSignIn.ts`, ten failures per 15 minutes per client IP) rather than a
-new one. It is per replica and resets on restart, like the other public routes.
-
-### Configuration
-
-Set on the `web` service, read at request time, never logged:
-
-- `BUFFER_CLIENT_ID`, `BUFFER_CLIENT_SECRET` — the confidential Buffer app client.
-- `CREDENTIAL_ENCRYPTION_KEY` — 32 random bytes, base64; also used by
-  `lib/integrations/credentials.ts` for the AES-256-GCM envelope.
-- `BUFFER_REDIRECT_URI` — optional. Defaults to
-  `${NEXTAUTH_URL}/api/buffer/callback` with trailing slashes removed from
-  `NEXTAUTH_URL`.
-
-Missing any required value makes connect answer `503` and the callback report
-`not_configured`. In Buffer, register exactly the redirect URI the deployment
-will use, for example `https://dev.example.com/api/buffer/callback` and later the
-production host. Buffer rejects `http://localhost`; development goes through the
-tunnel. Do not commit real values.
-
-### Refresh tokens and disconnect
-
-Refresh tokens are single use: every successful refresh returns a new one and
-invalidates the one sent, and reusing an old one revokes the whole grant. A refresh
-therefore runs in a transaction holding `SELECT ... FOR UPDATE` on the connection
-row, re-checks expiry after the lock, sends one request and stores the new access
-and refresh tokens before committing. Two concurrent callers send exactly one
-refresh. On `invalid_grant`, a 4xx, an unreadable response or a network failure
-after sending, the connection is marked `needs_reconnect` and never refreshed
-again with the old token; the owner reconnects. There is no documented revoke
-endpoint: disconnect deletes our stored tokens and the owner can revoke PraiseLoop
-in their Buffer settings.
-
-### Tests
-
-`scripts/test-buffer-connect.ts` covers the authorize URL, single-use and
-owner-bound state, the form-encoded exchange, encryption at rest, callback
-outcomes and secret-free redirects/logs, single and concurrent refresh,
-`needs_reconnect`, channel filtering, selection ownership and disconnect.
-`scripts/test-account-deletion.ts` proves the three new tables cascade away with
-the owner. The dev seeder deliberately does not create a fake connection: it would
-need real encrypted tokens, and a synthetic connection would make the UI claim an
-account it does not have.
+Buffer was built and tested by the owner, then removed: owners should not need a
+Buffer account to use PraiseLoop. Direct Meta publishing (#234) is the only
+automatic route in the code, and it cannot be offered until Meta Business
+Verification and App Review (#263) are done. Until then owners post approved
+drafts themselves through the phone share sheet. The last commit that still
+contained Buffer is `92b118f` on `origin/master`; the code and the earlier
+research in this file are recoverable from git history. New code must not
+reintroduce a Buffer path. The shared off/draft/live safety gate keeps the name
+`BUFFER_POSTING_MODE` as a fallback for existing deployments but is documented
+as `POSTING_MODE`, which wins when set.
 
 ## Google Business Profile feasibility (#46) — checked 2026-10-15
 
@@ -596,11 +442,11 @@ announced.
 
 Status: the feasibility gate passed (#244). The stub and its fake adapter are in
 `lib/integrations/metaPublishing.ts`, the OAuth connect/disconnect backend is in
-`lib/services/metaConnection.ts`, and worker publishing is in `lib/services/bufferPosting.ts`
-(the shared provider worker) with the JPEG variant in `lib/services/imageRenderer.ts`. The
-`/connections` setup screen is in `app/connections/page.tsx` with its pure rules in
-`lib/meta/connectionsView.ts`, and the posting banner is provider-neutral
-(`lib/posting/postingSetup.ts`). Worker publishing and the screen are **built and tested with a fake
+`lib/services/metaConnection.ts`, and worker publishing is in
+`lib/services/postingWorker.ts` with the JPEG variant in `lib/services/imageRenderer.ts`.
+The `/connections` setup screen is in `app/connections/page.tsx` with its pure rules in
+`lib/meta/connectionsView.ts`, and the posting banner says automatic posting is
+unavailable when the app is unconfigured (`lib/posting/postingSetup.ts`). Worker publishing and the screen are **built and tested with a fake
 client only**. The **live Graph client and any live call are not built**, no Meta app or access token
 exists, and **no live call has been run**. The live connect/publish test was **not run**; it needs the
 owner's approved Meta access (Meta app, Business Verification and App Review). The live client still
@@ -655,8 +501,10 @@ screen is built; the live Graph client is not built yet. Without app credentials
   and an Instagram target needs a linked professional account. Another owner's business or Page is
   a 404. Automatic posting is paid, so a Free or expired plan is refused at start, completion and
   selection.
-- **Screen and tests.** The Meta section sits beside Buffer on `/connections`: connect, connected,
-  needs-reconnect, disconnect, and one target per business from the Page list. A Page that cannot
+- **Screen and tests.** The `/connections` page shows the Meta section: connect, connected,
+  needs-reconnect, disconnect, and one target per business from the Page list. With no app
+  credentials it shows "Not available yet" and points at the share sheet; it asks for no
+  connection. A Page that cannot
   publish or needs reconnecting is shown disabled with the reason; an Instagram option appears only
   with a linked professional account. `scripts/test-meta-connect.ts` covers the state hash and single
   use, owner binding, the token exchanges with a fake Graph, encrypted storage and decryption, no
@@ -720,9 +568,9 @@ submissions that request permissions the app does not use.
 ### Media
 
 - Meta fetches the image over plain HTTPS with no session, so it must be on a public server at
-  publish time. PraiseLoop already has exactly this for Buffer: the unguessable, time-limited
-  `/api/public-media/<token>` link created by `lib/services/bufferPosting.ts` and revoked after the
-  post. Reuse it; do not expose `private-media` or the owner-session `/api/media` route.
+  publish time. PraiseLoop already has this: the unguessable, time-limited
+  `/api/public-media/<token>` link created by `lib/services/postingWorker.ts` and revoked after the
+  post. Reuse it; do not expose the owner-session `/api/media` route.
 - **Instagram accepts JPEG only.** The current renderer writes a 1080×1080 **PNG**, and the public
   route serves `image/png`. The Meta path must produce a JPEG variant (sharp can convert without
   changing the layout) and serve it as `image/jpeg`. 1080×1080 is inside Meta's 4:5–1.91:1 range and
@@ -748,23 +596,24 @@ the photo id and the post id (`id`, `post_id`). The page post permalink is
 
 ### Worker publishing (#234, built)
 
-The worker uses the same provider-neutral path as Buffer (`lib/services/bufferPosting.ts`,
-`postingTick`); only the adapter differs. The shared gate is still `BUFFER_POSTING_MODE`
-(`off` | `draft` | `live`, default `off`), read through `postingMode` /
-`automaticPostingMode` in `lib/services/postingGate.ts`. `off` never calls any provider. `live`
+The worker is `lib/services/postingWorker.ts` (`postingTick`). The shared gate is
+`POSTING_MODE` (`off` | `draft` | `live`, default `off`), read through `postingMode` in
+`lib/services/postingGate.ts`; deployments that still set `BUFFER_POSTING_MODE` keep
+their behaviour until they set the new name. `off` never calls any provider. `live`
 publishes. Meta has no provider-side draft post type, so `draft` runs the preflight and records
 `drafted`/`approved` without creating a container or publishing anything. Scheduling still fails
 closed and nothing posts without an owner-confirmed slot.
 
-**Provider choice.** The provider is fixed when the owner schedules the post, on the claim row:
-a business with a Meta target uses Meta; a business with a Buffer channel keeps Buffer. If a
-business has both, **Meta wins** (choosing a Meta target is the explicit #234 action, and it is
-deterministic rather than depending on row order). A business with neither fails with the existing
-`no_channel`/connection message and never calls a provider. Changing the target after scheduling
-does not silently reroute the claim. This rule lives in `selectPostingProvider`.
+**Provider choice.** Direct Meta publishing is the only automatic route after the 2026-11-27
+removal. The provider is fixed when the owner schedules the post, on the claim row: a business
+with a Meta target uses Meta, and a business without one fails with the existing
+`no_channel`/connection message and never calls a provider. A claim still marked with the removed
+provider fails visibly with `provider_removed`; migration 035 ends such claims at deploy time.
+Changing the target after scheduling does not silently reroute the claim. This rule lives in
+`selectPostingProvider`.
 
-**Plan limit.** The `automaticPosting` limit from #216 is checked under the claim lock exactly as
-for Buffer, so a Free or expired owner fails closed with `plan_required` and no provider call.
+**Plan limit.** The `automaticPosting` limit from #216 is checked under the claim lock, so a Free
+or expired owner fails closed with `plan_required` and no provider call.
 
 **Idempotency and retries.** `posting_slot_claims` records `provider`, `provider_target`,
 `container_id`, `idempotency_key`, `next_attempt_at` and `submit_attempts` (migration 028).
@@ -775,7 +624,7 @@ for Buffer, so a Free or expired owner fails closed with `plan_required` and no 
 - A duplicate job delivery cannot create a second post: the claim enters `submitting` before the
   first provider call and `SKIP LOCKED` plus the committed state allow only one worker.
 - Facebook has no container/idempotency key. The worker records the local key before the call and
-  treats a timeout after sending as `unknown`; it is never resubmitted, the same as Buffer.
+  treats a timeout after sending as `unknown`; it is never resubmitted.
 - Rate limits (`80002`/`80001`) and transient create failures requeue with `next_attempt_at` and
   stop after five attempts (`rate_limited` or `retry_exhausted`). Creating a container is safe to
   retry because it publishes nothing.
@@ -785,7 +634,7 @@ rows. A rejected Page token marks that Page `needs_reconnect` once and the claim
 `needs_reconnect`; it is not retried. Permanent failures use a short code (`rejected`,
 `page_cannot_publish`, `instagram_unavailable`, `container_unavailable`, `caption_too_long`,
 `too_many_hashtags`); the approval card turns it into a sentence (never a stack trace or token).
-`app/api/drafts` exposes `posting_provider` so the card does not say "Buffer" to a Meta owner.
+`app/api/drafts` exposes `posting_provider` so the card shows provider-neutral copy.
 
 **Caption limits.** Instagram captions are limited to **2,200 characters and 30 hashtags**;
 Facebook Page post text to **63,206 characters**. Over-limit posts are refused with the codes
@@ -796,14 +645,13 @@ out-of-range frame into Instagram's 4:5–1.91:1 range, and encodes JPEG at fixe
 4:2:0 chroma subsampling. `ensureDraftJpeg` stores it content-addressed as
 `draft-<id>-<sha256(jpeg)>.jpg`; the same PNG always yields byte-identical JPEG and the 8 MB limit
 is enforced. The tokenized public route serves it at
-`/api/public-media/<token>.jpg` as `image/jpeg`; the PNG stays at `.png`. Draft mode and Buffer
-still use the PNG.
+`/api/public-media/<token>.jpg` as `image/jpeg`; the PNG stays at `.png`.
 
 **Tests.** `scripts/test-meta-publish.ts` (fake Meta client, DB-backed) covers connect-state,
 Instagram and Facebook success, permanent failure, revoked token/reconnect without a loop, rate
 limit and bounded retry, a crash between container and publish (and after publish), duplicate
-delivery, another owner's Page, Free plan, `off`, `draft`, both-provider selection, caption limits,
-the public route, and JPEG determinism/crop/size. `scripts/test-meta.ts` covers the client
+delivery, another owner's Page, Free plan, `off`, `draft`, legacy claims, a removed-provider claim,
+caption limits, the public route, and JPEG determinism/crop/size. `scripts/test-meta.ts` covers the client
 contract, including container idempotency. No test can reach Meta.
 
 ### Rate limits

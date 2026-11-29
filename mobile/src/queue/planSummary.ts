@@ -6,7 +6,8 @@ const planNames: Record<string, string> = { free: "Free", pro: "Pro", business: 
 const planName = (plan: string) => planNames[plan] ?? `${plan.charAt(0).toUpperCase()}${plan.slice(1)}`;
 const posts = (count: number) => `${count} post${count === 1 ? "" : "s"}`;
 const businesses = (count: number) => `${count} business${count === 1 ? "" : "es"}`;
-// Google review sync (#46) ships; AI replies (#96) still read as planned.
+// Google review sync (#46) ships; AI replies (#96) and automatic posting (#263)
+// still read as planned, so the phone never promises posting we cannot do.
 const featureState = (value: boolean) => value ? "included" : "not included";
 const plannedState = (value: boolean) => value ? "planned, not available yet" : "not included";
 
@@ -45,7 +46,7 @@ export function planLines(plan: Entitlements, usage: WeeklyUsage | null): string
   const lines = [
     `${planName(plan.plan)} plan`,
     `${posts(limits.postsPerWeek)} a week per business, ${limits.businesses} ${limits.businesses === 1 ? "business" : "businesses"}`,
-    `${limits.templates} quote-card ${limits.templates === 1 ? "design" : "designs"}. Watermark: ${limits.watermark ? "yes" : "no"}. Google review sync: ${featureState(limits.reviewSync)}. AI replies: ${plannedState(limits.aiReplies)}`
+    `${limits.templates} quote-card ${limits.templates === 1 ? "design" : "designs"}. Watermark: ${limits.watermark ? "yes" : "no"}. Google review sync: ${featureState(limits.reviewSync)}. Automatic posting: ${plannedState(limits.automaticPosting)}. AI replies: ${plannedState(limits.aiReplies)}`
   ];
   const note = expiryNote(plan);
   if (note) lines.push(note);

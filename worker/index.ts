@@ -3,7 +3,7 @@ import { errorFields, log, logLevel, logTick } from "../lib/log";
 import { pushTick } from "../lib/services/push";
 import { emailTick } from "../lib/services/weeklyEmail";
 import { generationQueue, generationTick } from "../lib/services/generationQueue";
-import { postingMode, postingTick } from "../lib/services/bufferPosting";
+import { postingMode, postingTick } from "../lib/services/postingWorker";
 import { googleReviewSyncEnabled } from "../lib/integrations/googleReviews";
 import { googleSyncTick } from "../lib/services/googleSync";
 const { queue,worker } = generationQueue();
@@ -29,7 +29,6 @@ log.info("worker_started", {
   logLevel: logLevel(), appEnv: process.env.APP_ENV || "prod", intervalMs: interval,
   postingMode: postingMode(),
   googleReviewSync: googleReviewSyncEnabled(),
-  bufferConfigured: !!(process.env.BUFFER_CLIENT_ID && process.env.BUFFER_CLIENT_SECRET && process.env.CREDENTIAL_ENCRYPTION_KEY),
   metaConfigured: !!(process.env.META_APP_ID && process.env.META_APP_SECRET && process.env.CREDENTIAL_ENCRYPTION_KEY),
   mediaBaseIsHttps: (process.env.NEXTAUTH_URL ?? "").startsWith("https://"),
   mailTransport: process.env.EMAIL_TRANSPORT || "default"

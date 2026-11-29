@@ -1,9 +1,9 @@
 import type { Entitlements, WeeklyUsage } from "../src/api/entitlements";
 import { expiryNote, pausedBusinessMessage, planLines, planUsageLines, quotaMetMessage, usageFor } from "../src/queue/planSummary";
 
-const free = { postsPerWeek: 1, templates: 1, watermark: true, reviewSync: false, aiReplies: false, brandVoice: false, businesses: 1 };
-const pro = { postsPerWeek: 5, templates: 4, watermark: false, reviewSync: true, aiReplies: true, brandVoice: true, businesses: 1 };
-const business = { postsPerWeek: 5, templates: 4, watermark: false, reviewSync: true, aiReplies: true, brandVoice: true, businesses: 5 };
+const free = { postsPerWeek: 1, templates: 1, watermark: true, reviewSync: false, aiReplies: false, automaticPosting: false, brandVoice: false, businesses: 1 };
+const pro = { postsPerWeek: 5, templates: 4, watermark: false, reviewSync: true, aiReplies: true, automaticPosting: true, brandVoice: true, businesses: 1 };
+const business = { postsPerWeek: 5, templates: 4, watermark: false, reviewSync: true, aiReplies: true, automaticPosting: true, brandVoice: true, businesses: 5 };
 const usage = (overrides: Partial<WeeklyUsage> = {}): WeeklyUsage => ({
   businessId: 1, name: "Cafe", timezone: "America/Toronto", resetsOn: "2026-11-02", allocated: 0, target: 1, weeklyTarget: 3, quotaMet: false, ...overrides
 });
@@ -64,8 +64,10 @@ describe("plan summary", () => {
     expect(lines[2]).toContain("4 quote-card designs");
     expect(lines[2]).toContain("Watermark: no");
     expect(lines[2]).toContain("Google review sync: included");
+    expect(lines[2]).toContain("Automatic posting: planned, not available yet");
     expect(lines[2]).toContain("AI replies: planned, not available yet");
     expect(planLines(plan(), null)[2]).toContain("Google review sync: not included");
+    expect(planLines(plan(), null)[2]).toContain("Automatic posting: not included");
   });
 
   it("names the business on each usage line for the profile screen", () => {

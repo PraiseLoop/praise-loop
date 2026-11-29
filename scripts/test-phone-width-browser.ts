@@ -123,7 +123,7 @@ async function main() {
             await visit("/quotes", () => page.getByRole("heading", { name: "Quote selector + caption generation" }).waitFor(), "Quotes tool");
             await visit("/brand", async () => { await page.getByRole("heading", { name: "Brand", exact: true }).waitFor(); await page.getByRole("button", { name: "Save changes" }).waitFor(); }, "Brand");
             await visit("/account", () => page.getByRole("heading", { name: "Sign-in methods" }).waitFor(), "Account");
-            await visit("/connections", async () => { await page.getByRole("heading", { name: "Instagram and Facebook" }).waitFor(); await page.getByRole("heading", { name: "Buffer", exact: true }).waitFor(); }, "Connections");
+            await visit("/connections", async () => { await page.getByRole("heading", { name: "Instagram and Facebook" }).waitFor(); assert.equal(await page.getByRole("heading", { name: "Buffer", exact: true }).count(), 0, "no Buffer section"); await page.getByText(/share sheet on your phone/).waitFor(); }, "Connections");
             await visit("/onboarding?new=1", () => page.getByRole("heading", { name: "Tell us about your business" }).waitFor(), "Onboarding (new business)");
             await visit(`/onboarding?businessId=${onboardingBusiness}`, () => page.getByRole("link", { name: "Review & approve" }).waitFor(), "Onboarding (finished posts)");
             await visit("/plans", () => page.getByRole("heading", { name: "Three plans. Your approval, always." }).waitFor(), "Plans");

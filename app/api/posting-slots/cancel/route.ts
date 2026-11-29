@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ownerRoute, currentOwner } from "../../../../lib/authorization";
 import { cancelScheduled } from "../../../../lib/services/postingSlots";
 
-// Take a scheduled post back before it is sent to Buffer. Owner-only; another owner's draft is a 404.
+// Take a scheduled post back before it is handed to the provider. Owner-only; another owner's draft is a 404.
 export const POST=ownerRoute(async req=>{
   const body=await req.json().catch(()=>null);
   const draftPostId=Number(body?.draftPostId);

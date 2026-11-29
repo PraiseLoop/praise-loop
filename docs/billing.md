@@ -11,7 +11,7 @@ webhook and customer portal are built (#219, #220, #223). Tracking issue: #225.
 | First payment path | Stripe web checkout | Decided by the owner |
 | First customers arrive through | The web, not the iOS app | Decided by the owner |
 | Tiers | Free, Pro and Business | Decided by the owner |
-| Buffer posting | Paid plans only: called automatic posting | Decided by the owner |
+| Automatic posting | Paid plans only; planned, not available yet (#263) | Decided by the owner |
 | Pro price | CA$29.99 a month plus tax | Decided and published (#223) |
 | Billing period | Monthly only, to start | Decided by the owner |
 | Business price | Not decided | Open, #222 |
@@ -65,7 +65,7 @@ no button until #222 is settled.
 - **Display:** `GET /api/entitlements` is read-only, and `/account`, `/plans` and the phone show what it returns.
 - **Automatic posting:** the paid limit `automaticPosting` is in `PLAN_LIMITS`
   (`false` on Free, `true` on Pro and Business) and is enforced on the server when
-  connecting Buffer, choosing a channel, confirming a post for a slot, and in the
+  confirming a post for a slot, and in the
   worker before sending. Approval is still required, and nothing auto-posts.
 - **Step-up before sensitive actions (#221, #223):** `requireRecentStepUp` in `lib/stepUp.ts` checks
   that the current session confirmed a code sent to the owner's own address within ten minutes. The
@@ -201,7 +201,7 @@ Google Play's rules weren't checked either.
 | Businesses | 1 | 1 | 5 |
 | Watermark | Yes | No | No |
 | Brand voice | No | Yes | Yes |
-| Automatic posting (Buffer or direct Instagram/Facebook) | No | Yes | Yes |
+| Automatic posting (planned, #263) | No | Yes | Yes |
 | Google review sync | No | Yes | Yes |
 | AI replies (once built) | No | Yes | Yes |
 
@@ -209,12 +209,12 @@ This moves the multi-business limit from Pro to Business. The app isn't in produ
 owners need moving. Approval stays required on every plan, and nothing auto-posts.
 
 The paid feature and its `PLAN_LIMITS` entry are called **automatic posting**
-(`automaticPosting`), not Buffer posting, so the plan does not change when direct
-publishing (#234) replaces Buffer. Buffer is only the first provider it applies to.
+(`automaticPosting`), not a provider name. The entitlement stays on paid plans after the
+2026-11-27 Buffer removal so direct Meta publishing can be switched on later.
 Free owners keep the phone share sheet and image download. The server refuses a Free
 or expired plan when connecting a provider, choosing a channel or target, confirming a
 post for a slot, and again in the worker immediately before it sends. Direct Meta
-publishing (#234) checks the same `automaticPosting` limit as Buffer. A post already
+publishing (#234) checks the same `automaticPosting` limit. A post already
 queued when a plan lapses is not sent and not resubmitted: it ends `failed` with the
 reason `plan_required`, and the owner sees why on the approval card and schedule.
 
@@ -226,7 +226,7 @@ reason `plan_required`, and the owner sees why on the approval card and schedule
 | The phone's limits type is missing `brandVoice` | `mobile/src/api/entitlements.ts` | #214 |
 | `free` and `pro` were hardcoded in checks, types, scripts and display helpers; the Business tier replaces that (#215) | Migration 012, `entitlements.ts`, `set-plan.ts`, display helpers | #215 |
 | Review sync and AI replies had nothing enforcing them when the tiers were set; review sync is now enforced on connect and in the worker (#46), AI replies are still planned | `PLAN_LIMITS` | #218 |
-| Free owners can post through Buffer | `lib/services/bufferPosting.ts`, `app/api/buffer/` | #216 |
+| Free owners could post automatically | `lib/services/postingWorker.ts`, `lib/services/postingGate.ts` | #216 |
 | The business limit is only checked at creation, so a lapsed owner keeps every business generating; #217 pauses the extra businesses and resumes them on upgrade | `lib/services/generation.ts` | #217 |
 | Deleting an account would not cancel a Stripe subscription, so a deleted owner could keep being charged; now cancelled first, and a failed cancel blocks deletion | `lib/services/accountDeletion.ts` | #220 |
 | Email-code sign-in to an existing Google owner is flagged for review before billing, because of reassigned mailboxes | [design.md](design.md) | #221: reviewed; sign-in kept as is, with a fresh-code step-up before the portal and plan changes |
@@ -266,7 +266,7 @@ only through an operator grant or a verified provider event.
 
 1. #214 Phone app tolerates unknown plans
 2. #215 Business tier
-3. #216 Buffer posting becomes paid
+3. #216 automatic posting becomes a paid entitlement
 4. #217 Rule for extra businesses after a downgrade
 5. #218 Only sell limits with something behind them
 6. #219 Subscription tables, provider interface and fake adapter

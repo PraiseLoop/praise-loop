@@ -92,11 +92,10 @@ services:
       - APPLE_PRIVATE_KEY=${APPLE_PRIVATE_KEY:-}
       - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
       - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
-      # Buffer OAuth connect (#29); empty leaves connect answering 503.
-      - BUFFER_CLIENT_ID=${BUFFER_CLIENT_ID:-}
-      - BUFFER_CLIENT_SECRET=${BUFFER_CLIENT_SECRET:-}
-      - BUFFER_REDIRECT_URI=${BUFFER_REDIRECT_URI:-}
+      # Automatic posting gate; off by default, set on both web and worker.
       - CREDENTIAL_ENCRYPTION_KEY=${CREDENTIAL_ENCRYPTION_KEY:-}
+      - POSTING_MODE=${POSTING_MODE:-}
+      # Legacy gate, read only when POSTING_MODE is empty.
       - BUFFER_POSTING_MODE=${BUFFER_POSTING_MODE:-off}
       # Direct Meta connect (#234); empty leaves connect answering 503.
       - META_APP_ID=${META_APP_ID:-}
@@ -168,10 +167,9 @@ services:
       - GOOGLE_TOKEN_KEY=${GOOGLE_TOKEN_KEY:-}
       - GOOGLE_SYNC_INTERVAL_HOURS=${GOOGLE_SYNC_INTERVAL_HOURS:-}
       - GOOGLE_SYNC_BATCH=${GOOGLE_SYNC_BATCH:-}
-      - BUFFER_CLIENT_ID=${BUFFER_CLIENT_ID:-}
-      - BUFFER_CLIENT_SECRET=${BUFFER_CLIENT_SECRET:-}
-      - BUFFER_REDIRECT_URI=${BUFFER_REDIRECT_URI:-}
       - CREDENTIAL_ENCRYPTION_KEY=${CREDENTIAL_ENCRYPTION_KEY:-}
+      - POSTING_MODE=${POSTING_MODE:-}
+      # Legacy gate, read only when POSTING_MODE is empty.
       - BUFFER_POSTING_MODE=${BUFFER_POSTING_MODE:-off}
       - APP_ENV=${APP_ENV:-prod}
       - LOG_LEVEL=${LOG_LEVEL:-}

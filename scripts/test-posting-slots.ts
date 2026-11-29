@@ -27,8 +27,9 @@ async function main(){
     await c.query("INSERT INTO owner_plans(owner_id,plan,source) VALUES('slot-owner','pro','manual'),('foreign-owner','pro','manual')");
     await c.query("INSERT INTO auth_sessions VALUES($1,'slot-owner',now()+interval '1 hour')",[sessionHash("slot-session")]);
     const bid=(await c.query("INSERT INTO businesses(name,timezone,owner_id) VALUES('Synthetic slots','UTC','slot-owner') RETURNING id")).rows[0].id;
-    const connection=Number((await c.query("INSERT INTO buffer_connections(owner_id,organization_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope) VALUES('slot-owner','org','a','r',now()+interval '1 hour','s') RETURNING id")).rows[0].id);
-    const channel=(service:string,type:string)=>c.query("INSERT INTO business_buffer_channels(business_id,connection_id,channel_id,channel_name,service,channel_type) VALUES($1,$2,'ch1','Synthetic channel',$3,$4) ON CONFLICT(business_id) DO UPDATE SET service=EXCLUDED.service,channel_type=EXCLUDED.channel_type",[bid,connection,service,type]);
+    const metaConn=Number((await c.query("INSERT INTO meta_connections(owner_id,status) VALUES('slot-owner','active') RETURNING id")).rows[0].id);
+    const page=Number((await c.query("INSERT INTO meta_pages(connection_id,page_id,name,encrypted_page_token,instagram_business_account_id,tasks,status) VALUES($1,'page-1','Synthetic Page','encrypted','ig-1',ARRAY['CREATE_CONTENT'],'active') RETURNING id",[metaConn])).rows[0].id);
+    const target=(value:string|null)=>c.query("INSERT INTO business_meta_targets(business_id,meta_page_id,target) VALUES($1,$2,$3) ON CONFLICT(business_id) DO UPDATE SET meta_page_id=EXCLUDED.meta_page_id,target=EXCLUDED.target",[bid,page,value]);
     const draft=async(status="approved")=>Number((await c.query("INSERT INTO draft_posts(business_id,quote_text,caption_text,image_path,status) VALUES($1,'Synthetic','Synthetic','/api/media/fixture.png',$2) RETURNING id",[bid,status])).rows[0].id);
     const a=await draft(),b=await draft(),bad=await draft("failed"),future=proposeSlots("UTC",defaultPostingSlots,new Date(),5);
     const claims=async()=>Number((await c.query("SELECT count(*) FROM posting_slot_claims")).rows[0].count);
@@ -47,17 +48,27 @@ async function main(){
     assert.equal((await assign("slot-owner",a,future[0]))[0].status,403,"an expired plan is refused");
     assert.equal(await claims(),0);
     await c.query("UPDATE owner_plans SET plan='pro',expires_at=NULL WHERE owner_id='slot-owner'");
-    // A channel is needed first, and it must be able to post by itself.
+    // A Meta target is needed first, and it must be able to publish.
     assert.equal((await assign("slot-owner",a,future[0]))[0].status,409);
-    await channel("instagram","personal");
-    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/reports as a Business account/);
-    await channel("instagram","");
-    assert.equal((await assign("slot-owner",a,future[0]))[0].status,409,"a channel saved before types were recorded is refused until chosen again");
-    await c.query("UPDATE buffer_connections SET status='needs_reconnect' WHERE id=$1",[connection]);
-    await channel("instagram","business");
-    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/Reconnect Buffer/);
-    await c.query("UPDATE buffer_connections SET status='active' WHERE id=$1",[connection]);
+    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/Choose Instagram or Facebook/);
+    await target("instagram");
+    assert.equal((await assign("slot-owner",a,future[0]))[0].status,200,"a ready Meta target is enough");
+    assert.equal((await cancelScheduled("slot-owner",a)).status,200);
+    await c.query("DELETE FROM business_meta_targets WHERE business_id=$1",[bid]);
+    await c.query("UPDATE meta_pages SET tasks=ARRAY['ANALYZE'] WHERE id=$1",[page]);
+    await target("instagram");
+    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/does not allow this app to publish/);
+    await c.query("UPDATE meta_pages SET tasks=ARRAY['CREATE_CONTENT'],instagram_business_account_id=NULL WHERE id=$1",[page]);
+    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/no linked Instagram account/);
+    await c.query("UPDATE meta_pages SET instagram_business_account_id='ig-1',status='needs_reconnect' WHERE id=$1",[page]);
+    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/Reconnect Instagram or Facebook/);
+    await c.query("UPDATE meta_pages SET status='active' WHERE id=$1",[page]);
+    await c.query("UPDATE meta_connections SET status='needs_reconnect' WHERE id=$1",[metaConn]);
+    assert.match(String((await assign("slot-owner",a,future[0]))[0].error),/Reconnect Instagram or Facebook/);
+    await c.query("UPDATE meta_connections SET status='active' WHERE id=$1",[metaConn]);
+    await c.query("DELETE FROM business_meta_targets WHERE business_id=$1",[bid]);
     assert.equal(await claims(),0);
+    await target("instagram");
     // Ownership and state checks.
     assert.equal((await assign("foreign-owner",bad,future[1]))[0].status,404);
     assert.equal((await assign("slot-owner",bad,future[1]))[0].status,409);
@@ -82,7 +93,7 @@ async function main(){
     assert.equal(await claims(),0);
     assert.deepEqual((await c.query("SELECT status,scheduled_for FROM draft_posts WHERE id=$1",[won])).rows[0],{status:"approved",scheduled_for:null});
     assert.equal((await assign("slot-owner",won,future[0]))[0].status,200,"the freed slot can be used again");
-    // Once handed to Buffer a post cannot be cancelled here: we cannot prove it is not live.
+    // Once handed to the provider a post cannot be cancelled here: we cannot prove it is not live.
     for(const state of ["submitting","submitted","unknown"]){
       await c.query("UPDATE posting_slot_claims SET state=$2 WHERE draft_id=$1",[won,state]);
       assert.equal((await cancelScheduled("slot-owner",won)).status,409,state);

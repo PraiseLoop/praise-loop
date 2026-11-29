@@ -22,7 +22,7 @@ assert.deepEqual(tiles.map(t => [t.instant, t.draft?.id ?? null]), [["2026-11-05
 assert.deepEqual(slotTiles([], []), []);
 assert.equal(slotTiles(["2026-11-05T10:00:00.000Z"], [d(3, { scheduled_for: "garbage" })]).length, 1, "an unreadable time is left out rather than breaking the page");
 
-// Results: posted, saved as a Buffer draft and failed posts show; queued ones do not (they are tiles); newest first, at most five.
+// Results: posted, test-mode and failed posts show; queued ones do not (they are tiles); newest first, at most five.
 const results = recentResults([
   d(1, { status: "published", provider_state: "sent", posting_sent_at: "2026-11-04 10:00:00+00" }),
   d(2, { status: "approved", provider_state: "drafted", scheduled_for: "2026-11-04 12:00:00+00" }),

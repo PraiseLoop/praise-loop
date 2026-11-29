@@ -38,7 +38,7 @@ async function main() {
       const business = Number((await c.query("INSERT INTO businesses(name,timezone,owner_id) VALUES('Synthetic Meta café','UTC','meta-browser') RETURNING id")).rows[0].id);
 
       // 1. Missing app credentials: an honest "not available yet" state with no
-      // connect button, and Buffer still works unchanged.
+      // connect button and a pointer to the share-sheet route.
       process.env.META_APP_ID = "";
       process.env.META_APP_SECRET = "";
       await webFixture(async (base) => {
@@ -58,7 +58,8 @@ async function main() {
           await page.getByText("Not available yet").waitFor();
           assert.equal(await page.getByRole("button", { name: "Connect Instagram or Facebook" }).count(), 0, "no broken connect button without credentials");
           await page.getByText(/Direct posting to Instagram and Facebook isn.t set up on this server yet/).waitFor();
-          await page.getByRole("button", { name: "Connect Buffer" }).waitFor();
+          await page.getByText(/share your approved posts from your phone/).waitFor();
+          assert.equal(await page.getByRole("button", { name: "Connect Instagram or Facebook" }).count(), 0);
 
           // The callback outcome is shown once and the code leaves the address bar.
           await page.goto(`${base}/connections?meta=denied`);

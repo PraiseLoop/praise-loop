@@ -32,10 +32,11 @@ posts are ready, a queue to approve them, and one tap to post.
 - **Owners live on their phones.** They won't open a laptop every week to approve
   posts, but they will tap a notification. The approval queue is the most
   natural screen in the product, and it fits a phone.
-- **Real posting has been blocked for months.** #29 (Buffer) waits on provider
-  access, an encryption key, public media and a live test. The phone's share
-  sheet lets the owner post the approved image and caption to Instagram or
-  Facebook themselves, today, with no provider integration.
+- **Real posting has been blocked for months.** Direct Meta publishing (#234) waits
+  on Business Verification and App Review (#263). The phone's share sheet lets the
+  owner post the approved image and caption to Instagram or Facebook themselves,
+  today, with no provider integration. The Buffer integration was removed on
+  2026-11-27 because owners should not need such an account.
 - **The value isn't the caption.** Anyone can paste a review into a chatbot. The
   product is that a ready, on-brand post appears every week without anyone
   thinking about it, and AI does the chores owners hate (captions now, review
@@ -57,11 +58,11 @@ posts are ready, a queue to approve them, and one tap to post.
 
 - Rebuilding setup in the app. Onboarding, branding and CSV import stay on the
   web until the pilot shows owners need them on the phone.
-- Automatic posting in the phone app. It is a paid Pro and Business feature on the
-  web (#216); approval stays required and nothing auto-posts ([decisions](decisions.md)).
-- Direct publishing integrations (Buffer, Meta APIs) beyond the server-enforced
-  automatic posting that exists today. #29 moves to a later paid feature; the
-  share sheet replaces it for the MVP.
+- Automatic posting in the phone app. It is a paid entitlement on the web (#216)
+  but is not available yet (#263); approval stays required and nothing auto-posts
+  ([decisions](decisions.md)).
+- Direct publishing integrations beyond the server-enforced code that exists today.
+  Direct Meta publishing waits on owner verification; the share sheet is the MVP route.
 - Offline use beyond showing the last loaded queue.
 - Teams and roles. One owner per business, as today.
 
@@ -196,7 +197,7 @@ is enforced today:
 | 1 post a week | 3–5 posts a week |
 | One quote-card design (Classic), small watermark | No watermark; all four quote-card designs |
 | Captions | AI review replies, brand voice |
-| Phone share sheet and image download | Automatic posting (through Buffer, Pro and Business only) |
+| Phone share sheet and image download | Automatic posting (planned, #263; Pro and Business entitlement) |
 | | More than one business |
 
 - Web purchases go through Stripe (#223): Pro is CA$29.99 a month plus tax, paid on

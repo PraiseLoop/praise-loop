@@ -5,7 +5,7 @@ promise: the GitHub issues are the source of truth for scope and acceptance crit
 and this file says which ones to take, in what order, and what is waiting on the owner.
 **Update it in the same PR that finishes or reshapes an item** (see the last section).
 
-Last updated: 2026-11-29 (output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
+Last updated: 2026-11-29 (Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
 approvals, order and costs), #99 (native app, parked).
 
 **Current strategy: validate on the web first, for $0** (decided 2026-11-10, see
@@ -32,10 +32,11 @@ Built and on `master`:
   are ready" email per business with an account opt-out (#275).
 - **Billing:** plans, entitlements, Stripe checkout, webhook and portal (test mode works
   end to end on dev), Business tier, paid automatic posting.
-- **Posting:** Buffer (draft mode only so far) and direct Instagram/Facebook: connect
-  backend, worker publishing with a resumable Instagram flow and a JPEG variant, token-aware
-  needs-reconnect marking, and the setup UI on `/connections`. Onboarding no longer requires a
-  posting connection. Approved drafts also post from the phone browser through the Web Share
+- **Posting:** direct Instagram/Facebook publishing (#234): connect backend, worker
+  publishing with a resumable Instagram flow and a JPEG variant, token-aware needs-reconnect
+  marking, and the setup UI on `/connections`. It is **not offered yet** (#263). Buffer was
+  removed on 2026-11-27. Onboarding asks for no posting connection. Approved drafts post from
+  the phone browser through the Web Share
   API (#274): download + copy fallback on desktop, "Did you post it?" confirmation, and the
   owner-reported `shared` status.
 - **Phone app (native, parked):** sign-in (Google, email code, Microsoft, Apple), weekly
@@ -64,24 +65,22 @@ Take the first item that is not blocked. Each is one PR per issue (see CONTRIBUT
 share sheet; PraiseLoop makes that quick and reminds them. Automatic posting comes first through
 Google Business Profile posts, which need no Meta approval. Meta approval is not being pursued for now.
 
-1. **#29 remove Buffer** (PR in progress): owners must never need a Buffer account. Plans show
-   automatic posting as coming later until something automatic ships.
-2. **#311 desktop Post fallback:** on a computer, save the image, copy the caption and point to
+1. **#311 desktop Post fallback:** on a computer, save the image, copy the caption and point to
    Meta Business Suite or instagram.com instead of the system share menu.
-3. **#310 posting-day reminders:** the owner picks posting days; an email (and push where it
+2. **#310 posting-day reminders:** the owner picks posting days; an email (and push where it
    works) links straight to the post that's ready.
-4. **#312 Google Business Profile posts:** feasibility first (endpoint, scope, image and text
+3. **#312 Google Business Profile posts:** feasibility first (endpoint, scope, image and text
    rules, policy), then publish approved posts to the owner's Google profile automatically.
    The first automatic posting feature for paid plans.
-5. **Parked:** #234 direct Instagram/Facebook publishing (built and tested with fakes; the
+4. **Parked:** #234 direct Instagram/Facebook publishing (built and tested with fakes; the
    live test needs #263, which the owner is not pursuing for now) and #313 a Meta-approved
    posting service (only if pilot owners find the share-sheet paste step too much).
-6. **Parked until the web pilot is validated:** the native app's device checks and store
+5. **Parked until the web pilot is validated:** the native app's device checks and store
    release (#85, #86, #87, #89 device runs; #270), the phone password sign-in UI (#286, bearer
    route already exists), #95 store subscriptions, and every paid approval (#265 Apple, #266
    Google Play). The native code stays on `master` and keeps passing CI; don't add native-only
    features.
-7. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
+6. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
 
 ## Owner tasks (agents do not do these)
 
@@ -134,8 +133,8 @@ The full ordered list with steps and costs is **#271**. In short:
 
 ## Hard rules for whoever picks the next item
 
-- Nothing auto-posts. No live provider call (Meta, Buffer live mode, Google) without the
-  owner's say-so; fakes in tests.
+- Nothing auto-posts. No live provider call (Meta, Google) without the owner's say-so;
+  fakes in tests.
 - No secrets in the repo or in chat; synthetic data only (`@example.invalid`).
 - Merge only when asked; the owner has said "merge when CI is green" per batch, so ask again
   for a new batch.

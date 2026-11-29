@@ -9,7 +9,7 @@ import { webFixture } from "./web-fixture";
 import { sessionHash } from "../lib/auth-adapter";
 
 // The posting status on the web approval cards (#29 part 4), in a real browser against the production
-// build. Buffer is never contacted: claims are seeded straight into the database.
+// build. No provider is contacted: claims are seeded straight into the database.
 async function main() {
   if (process.env.TEST_BROWSER !== "1") { console.log("Browser smoke skipped: set TEST_BROWSER=1 and TEST_DATABASE_URL after build"); return; }
   const root = mkdtempSync(join(tmpdir(), "posting-cards-")); process.env.MEDIA_ROOT = root;
@@ -39,13 +39,13 @@ async function main() {
           await page.goto(`${base}/approval`); await page.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
           const card = (id: string) => page.getByRole("article", { name: new RegExp(`^Post #${id} `) });
           await card(queued).getByText("Waiting for its time").waitFor();
-          await card(sending).getByText("Sending to Buffer…").waitFor();
-          await card(waiting).getByText(/Sent to Buffer — waiting/).waitFor();
+          await card(sending).getByText("Sending to Instagram or Facebook…").waitFor();
+          await card(waiting).getByText(/Sent — waiting for it to go out/).waitFor();
           await card(unknownPosted).getByText("We couldn’t confirm this post").waitFor();
           await card(late).getByText("Not posted").waitFor(); await card(late).getByText(/more than 2 hours past its time/).waitFor();
           await card(weird).getByText("Something went wrong sending it.").waitFor();
           assert.equal(await page.getByText("SECRET_RAW_CODE").count(), 0, "a raw error code is never shown");
-          await card(drafted).getByText("Saved as a draft in Buffer").waitFor();
+          await card(drafted).getByText("Test mode: nothing was posted").waitFor();
           // Links: only https is offered, and it opens safely.
           await card(goodLink).getByText("Posted").waitFor(); await card(badLink).getByText("Posted").waitFor();
           assert.equal(await card(badLink).getByRole("link", { name: "See the post" }).count(), 0, "a javascript: link is not shown");
@@ -76,7 +76,7 @@ async function main() {
       assert.deepEqual([await status(unknownPosted), (await c.query("SELECT state FROM posting_slot_claims WHERE draft_id=$1", [unknownPosted])).rows[0].state], ["shared", "sent"]);
       assert.deepEqual([await status(unknownNot), (await c.query("SELECT state FROM posting_slot_claims WHERE draft_id=$1", [unknownNot])).rows[0].state], ["failed", "error"]);
       assert.deepEqual([await status(late), await claims(late)], ["approved", 0]);
-      console.log(JSON.stringify({ event: "synthetic_posting_cards_walkthrough", bufferCalls: 0 }));
+      console.log(JSON.stringify({ event: "synthetic_posting_cards_walkthrough", providerCalls: 0 }));
     });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
