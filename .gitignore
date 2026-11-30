@@ -6,3 +6,6 @@ npm-debug.log*
 tsconfig.tsbuildinfo
 
 /private-media/
+
+# production environment file (secrets)
+.env.prod
