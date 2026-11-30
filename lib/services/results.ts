@@ -1,0 +1,122 @@
+import { query } from "../db";
+import { RESULTS_PERIODS, type ResultsPeriod } from "../resultsPeriods";
+
+export { RESULTS_PERIODS } from "../resultsPeriods";
+export type { ResultsPeriod } from "../resultsPeriods";
+
+export type Results = {
+  period: ResultsPeriod;
+  posts: {
+    /** Drafts created in the period, excluding duplicates. */
+    made: number;
+    /** Distinct drafts with an append-only transition to `approved` in the period. */
+    approved: number;
+    /** Owner-reported `shared` or automatically published drafts, counted once each. */
+    posted: number;
+    /** Distinct reviews quoted by drafts posted in the period. */
+    turnedIntoPosts: number;
+  };
+  reviews: {
+    new: number;
+    /** Average of every review up to the period end. */
+    average: number | null;
+    /** Average up to the period start, only when both sides have at least 3 reviews. `trend` is false when it equals `average`. */
+    startingAverage: number | null;
+    trend: boolean;
+  };
+  empty: boolean;
+};
+
+type ResultRow = {
+  made: number;
+  approved: number;
+  posted: number;
+  turned_into_posts: number;
+  new_reviews: number;
+  average: number | null;
+  starting_average: number | null;
+};
+
+const MIN_TREND_REVIEWS = 3;
+
+/**
+ * Server-computed, business-scoped results. Ownership is checked by the route; this
+ * service is deliberately free of session state so the DB suite can call it directly.
+ * `now` is injectable so period boundaries in the business's timezone can be tested.
+ */
+export async function resultsFor(businessId: number, period: ResultsPeriod, now: Date = new Date()): Promise<Results> {
+  if (!Number.isSafeInteger(businessId) || businessId <= 0) throw new Error("Valid businessId is required");
+  if (!RESULTS_PERIODS.includes(period)) throw new Error("Invalid results period");
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error("Valid now is required");
+
+  // Month boundaries are wall-clock times in the business's timezone. Postgres's
+  // `AT TIME ZONE` resolves them back to UTC instants, including DST changes.
+  const { rows } = await query<ResultRow>(
+    `WITH bounds AS (
+       SELECT b.timezone, b.created_at,
+         CASE
+           WHEN $2 = 'all_time' THEN b.created_at
+           WHEN $2 = 'last_month' THEN (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) - interval '1 month') AT TIME ZONE b.timezone
+           ELSE date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) AT TIME ZONE b.timezone
+         END AS from_at,
+         CASE
+           WHEN $2 = 'last_month' THEN date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) AT TIME ZONE b.timezone
+           ELSE $3::timestamptz
+         END AS to_at
+       FROM businesses b WHERE b.id = $1
+     ),
+     posted_drafts AS (
+       SELECT DISTINCT d.id, d.review_id
+       FROM draft_posts d
+       CROSS JOIN bounds b
+       LEFT JOIN posting_slot_claims c ON c.draft_id = d.id
+       WHERE d.business_id = $1 AND d.duplicate_of IS NULL
+         AND d.status NOT IN ('archived', 'failed')
+         AND ((d.shared_at >= b.from_at AND d.shared_at < b.to_at)
+           OR (c.state = 'sent' AND c.sent_at >= b.from_at AND c.sent_at < b.to_at))
+     ),
+     ratings AS (
+       SELECT
+         count(*) FILTER (WHERE r.reviewed_at < b.from_at)::int AS prior_count,
+         count(*) FILTER (WHERE r.reviewed_at < b.to_at)::int AS count,
+         (round(avg(r.rating) FILTER (WHERE r.reviewed_at < b.from_at), 1))::float8 AS prior_avg,
+         (round(avg(r.rating) FILTER (WHERE r.reviewed_at < b.to_at), 1))::float8 AS avg
+       FROM reviews r CROSS JOIN bounds b WHERE r.business_id = $1
+     )
+     SELECT
+       (SELECT count(*)::int FROM draft_posts d CROSS JOIN bounds b
+          WHERE d.business_id = $1 AND d.duplicate_of IS NULL
+            AND d.created_at >= b.from_at AND d.created_at < b.to_at) AS made,
+       (SELECT count(DISTINCT d.id)::int FROM draft_posts d
+          JOIN draft_events e ON e.draft_id = d.id CROSS JOIN bounds b
+          WHERE d.business_id = $1 AND d.duplicate_of IS NULL AND e.to_status = 'approved'
+            AND e.at >= b.from_at AND e.at < b.to_at) AS approved,
+       (SELECT count(*)::int FROM posted_drafts) AS posted,
+       (SELECT count(DISTINCT p.review_id)::int FROM posted_drafts p WHERE p.review_id IS NOT NULL) AS turned_into_posts,
+       (SELECT count(*)::int FROM reviews r CROSS JOIN bounds b
+          WHERE r.business_id = $1 AND r.reviewed_at >= b.from_at AND r.reviewed_at < b.to_at) AS new_reviews,
+       r.avg AS average,
+       CASE WHEN r.prior_count >= ${MIN_TREND_REVIEWS} AND r.count >= ${MIN_TREND_REVIEWS} THEN r.prior_avg END AS starting_average
+     FROM bounds b CROSS JOIN ratings r`,
+    [businessId, period, now.toISOString()]
+  );
+  if (!rows.length) throw new Error("Business not found");
+  const row = rows[0];
+  return {
+    period,
+    posts: {
+      made: row.made,
+      approved: row.approved,
+      posted: row.posted,
+      turnedIntoPosts: row.turned_into_posts
+    },
+    reviews: {
+      new: row.new_reviews,
+      average: row.average,
+      startingAverage: row.starting_average,
+      // An unchanged rating is not a trend: show just the current average.
+      trend: row.starting_average !== null && row.average !== null && row.starting_average !== row.average
+    },
+    empty: !row.made && !row.approved && !row.posted && !row.turned_into_posts && !row.new_reviews && row.average === null
+  };
+}

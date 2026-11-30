@@ -9,6 +9,7 @@ import { SEED_BUSINESSES } from "./seed/fixtures";
 import { runSeed } from "./seed/seed";
 import { entitlementsFor } from "../lib/services/entitlements";
 import { QUOTE_TEMPLATES } from "../lib/branding";
+import { resultsFor } from "../lib/services/results";
 
 const DEV = { MOBILE_DEV_AUTH: "1", NODE_ENV: "development" };
 // A dev-stack deploy (#300): production build, explicit flag and an allow-listed host.
@@ -154,6 +155,18 @@ async function main() {
       assert.deepEqual([...ratings].sort(), [1, 2, 3, 4, 5]);
       assert.ok(one.reviews.every(r => r.canonical && /^sample-(cafe|hpc|bike)-\d{3}$/.test(r.source_review_id)));
       assert.ok(new Set(one.reviews.map(r => String(r.reviewed_at.getUTCFullYear()) + r.reviewed_at.getUTCMonth())).size >= 4, "reviews span several months");
+
+      // Results card (#322): every demo business has something to show in both periods.
+      const demoIds = (await client.query("SELECT id FROM businesses WHERE name LIKE 'Demo — %' ORDER BY id")).rows;
+      assert.equal(demoIds.length, SEED_BUSINESSES.length);
+      for (const { id } of demoIds) {
+        const thisMonth = await resultsFor(Number(id), "this_month");
+        const lastMonth = await resultsFor(Number(id), "last_month");
+        assert.equal(thisMonth.empty, false, "demo results are not empty");
+        assert.ok(thisMonth.posts.made > 0 && thisMonth.posts.posted > 0, "made and posted counts are non-zero this month");
+        assert.ok(thisMonth.reviews.new > 0 && lastMonth.reviews.new > 0, "reviews span this and last month");
+      }
+      assert.ok(one.drafts.some(d => d.status === "shared" && d.has_shared_at), "a shared post has shared_at");
 
       // Every lifecycle status is present, quotes are verbatim, and images exist where a draft has one.
       const statuses = new Set(one.drafts.map(d => d.status));

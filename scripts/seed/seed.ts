@@ -160,7 +160,7 @@ async function seedDraft(businessId: number, owner: string, seed: BusinessSeed, 
   });
   const shared = draft.status === "shared";
   await query(
-    `UPDATE draft_posts SET image_path=$2, shared_at=CASE WHEN $3 THEN now() - interval '1 day' END, updated_at=now() WHERE id=$1`,
+    `UPDATE draft_posts SET image_path=$2, shared_at=CASE WHEN $3 THEN now() END, updated_at=now() WHERE id=$1`,
     [draftId, image.publicPath, shared]
   );
 
@@ -170,7 +170,7 @@ async function seedDraft(businessId: number, owner: string, seed: BusinessSeed, 
   for (const [reason, from, to] of history) {
     await query(
       `INSERT INTO draft_events(draft_id,actor_id,action,reason,from_status,to_status,at)
-       VALUES($1,$2,'status',$3,$4,$5,now() - ($6 || ' days')::interval)`,
+       VALUES($1,$2,'status',$3,$4,$5,now() - ($6 || ' minutes')::interval)`,
       [draftId, owner, reason, from, to, String(age--)]
     );
   }
@@ -189,6 +189,21 @@ async function seedBusiness(seed: BusinessSeed, owner: string, plan: Plan) {
   if (summary.imported === 0 || summary.rejectedInvalid || summary.failedRows) {
     throw new Error(`Seed CSV ${seed.csv} did not import cleanly: ${JSON.stringify(summary)}`);
   }
+
+  // Results card (#322): give every demo business a review in this month and one in
+  // last month. Dates are month boundaries, not `now()`, so re-seeding produces the
+  // same snapshot; the reviews keep their source ids and identity keys.
+  await query(
+    `WITH recent AS (
+       SELECT id, row_number() OVER (ORDER BY id) AS rn FROM reviews WHERE business_id = $1
+     )
+     UPDATE reviews r
+     SET reviewed_at = CASE WHEN recent.rn = 1
+       THEN date_trunc('month', (now() AT TIME ZONE $2)) AT TIME ZONE $2
+       ELSE (date_trunc('month', (now() AT TIME ZONE $2)) - interval '1 month') AT TIME ZONE $2 END
+     FROM recent WHERE r.id = recent.id AND recent.rn <= 2`,
+    [businessId, seed.timezone]
+  );
 
   const week = await reserveWeek(businessId, seed, plan);
   for (const draft of seed.drafts) await seedDraft(businessId, owner, seed, plan, week, draft);

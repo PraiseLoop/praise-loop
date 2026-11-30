@@ -9,6 +9,7 @@ import PostingBanner from "../ui/PostingBanner";
 import { usePlan } from "../ui/usePlan";
 import { pausedBusinessMessage, weekLimitNotice } from "../../lib/planDisplay";
 import PostCard, { stageOf, type Action, type Draft, type Stage } from "./PostCard";
+import ResultsCard from "./ResultsCard";
 
 const conflict = "This post changed somewhere else. We loaded the latest version — try again.";
 
@@ -158,6 +159,8 @@ export default function ThisWeekPage() {
       {limitNote && active.length ? <p className="pl-small pl-muted pl-note">{limitNote} <Link href="/account">See your plan</Link></p> : null}
 
       <PostingBanner key={business.id} businessId={business.id} />
+
+      <ResultsCard />
 
       {active.length ? (
         <div className="pl-sections">

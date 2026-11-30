@@ -71,7 +71,7 @@ export function ownerRoute(handler: (req: NextRequest, context: any) => Promise<
       const businessPath = /^\/api\/businesses\/(\d+)(?:\/(?:brand-voice|meta-target|posting-setup|apify-reviews|google\/(?:connect|connection|location)))?$/.exec(path);
       if (OWNER_WIDE_PATHS.includes(path)) { /* owner-wide operations */ }
       else if (businessPath) businessId = businessPath[1];
-      else if (["/api/reviews", "/api/drafts", "/api/generation", "/api/posting-slots"].includes(path)) businessId = mutation ? input.businessId : req.nextUrl.searchParams.get("businessId");
+      else if (["/api/reviews", "/api/drafts", "/api/generation", "/api/posting-slots", "/api/results"].includes(path)) businessId = mutation ? input.businessId : req.nextUrl.searchParams.get("businessId");
       else if (["/api/reviews/import", "/api/reviews/import-takeout", "/api/quotes/select", "/api/posting-slots", "/api/posting-slots/assign"].includes(path)) businessId = input.businessId;
       else if (/^\/api\/(drafts\/(caption|status|schedule)|generation\/(retry|regenerate)|captions\/generate|images\/render|posting-slots\/(cancel|resolve))$/.test(path)) draftId = input.draftPostId;
       else if (path.startsWith("/api/media/")) {
