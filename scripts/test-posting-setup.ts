@@ -67,6 +67,8 @@ assert.match(unavailable.detail, /share sheet/);
 assert.doesNotMatch(JSON.stringify(unavailable), /connect/i);
 const off = setupBanner(make("off", "off"))!;
 assert.equal(off.link, null, "the gate is not something the owner can change");
+assert.deepEqual(off, unavailable, "the gate reads like an unconfigured deployment: the owner cannot turn posting on");
+assert.doesNotMatch(JSON.stringify(off), /switched off|turned on|lined up/i);
 assert.doesNotMatch(JSON.stringify(setupBanner(make("not_connected"))), /coming soon/i);
 
 async function main() {

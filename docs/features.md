@@ -227,11 +227,12 @@ those drafts back to `approved` first.
 ### The "is posting set up?" banner (#205)
 
 The Approval and Schedule pages ask `GET /api/businesses/<id>/posting-setup` (database only, never calls a
-provider) and show one banner for the business: posting switched off, automatic posting unavailable
-(no Meta app configured), no posting connection yet, needs reconnecting, no target chosen, or a
+provider) and show one banner for the business: automatic posting unavailable (the posting gate is off, or no
+Meta app is configured; both read the same because the owner can't change either), no posting connection yet, needs reconnecting, no target chosen, or a
 Facebook Page that cannot publish. The state uses the same `selectPostingProvider` helper the worker
-uses, so the banner cannot disagree with who would receive a post. With Meta unconfigured it offers
-no connection and says to use the share sheet. Each fixable state links to Connections. In `draft`
+uses, so the banner cannot disagree with who would receive a post. When unavailable it offers
+no connection and says to use Post on each card (the share sheet on a phone, save image and copy
+caption on a computer). Each fixable state links to Connections. In `draft`
 mode a ready business says it is a test (nothing is published); in `live` mode a ready business shows
 nothing. The wording lives in `lib/posting/postingSetup.ts`.
 

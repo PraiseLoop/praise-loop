@@ -65,10 +65,11 @@ export function setupState(input: { mode: PostingGate; meta: SetupMetaInput }): 
 /** The banner to show, or null when posting is live and nothing needs the owner's attention. */
 export function setupBanner(setup: PostingSetup): SetupBanner | null {
   switch (setup.state) {
+    // The posting gate is an operator setting the owner cannot change, so "off" reads
+    // the same as an unconfigured deployment: say how to post today, promise nothing.
     case "off":
-      return { tone: "info", headline: "Posting is switched off for now.", detail: "Approved posts are lined up in your schedule, but nothing is sent until posting is turned on.", link: null };
     case "unavailable":
-      return { tone: "info", headline: "Automatic posting isn’t available yet.", detail: "For now, post your approved drafts from your phone with the share sheet. Nothing is posted for you.", link: null };
+      return { tone: "info", headline: "Automatic posting isn’t available yet.", detail: "Post your approved drafts yourself with Post on each card: on a phone it opens the share sheet, on a computer it saves the image and copies the caption. Nothing is posted for you.", link: null };
     case "not_connected":
       return { tone: "warn", headline: "Posting isn’t connected yet.", detail: "Approved posts are lined up in your schedule, but nothing goes live until you connect Instagram or Facebook and choose where to post.", link: { href: CONNECTIONS, label: "Connect Instagram or Facebook" } };
     case "needs_reconnect":

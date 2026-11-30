@@ -31,15 +31,18 @@ async function main() {
       process.env.CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
     };
 
-    // Gate off (the default): the banner says so and offers nothing to click.
+    // Gate off (the default): the owner can't change it, so the banner explains how to
+    // post today (share sheet or desktop save + copy) and offers nothing to click.
     delete process.env.POSTING_MODE;
     await webFixture(async (base) => {
       const { browser, page, errors } = await open(base, "/approval");
       try {
-        await page.getByText("Posting is switched off for now.").waitFor();
+        await page.getByText("Automatic posting isn’t available yet.").waitFor();
+        await page.getByText(/saves the image and copies the caption/).waitFor();
+        assert.equal(await page.getByText(/switched off/i).count(), 0);
         assert.equal(await page.locator(".pl-banner a").count(), 0);
         await page.goto(`${base}/schedule`);
-        await page.getByText("Posting is switched off for now.").waitFor();
+        await page.getByText("Automatic posting isn’t available yet.").waitFor();
         assert.equal(await page.getByText(/coming soon/i).count(), 0, "the old placeholder is gone");
         assert.deepEqual(errors, []);
       } finally { await browser.close(); }
