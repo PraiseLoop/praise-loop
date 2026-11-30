@@ -12,6 +12,10 @@ Decision log to capture architecture/product calls and why they were made.
 
 ## Log
 
+- Date: 2026-11-30
+  Decision: Show owners results in three steps: a Results card from data PraiseLoop already has (posts and reviews over time, #322), then Google Business Profile performance (views, calls, website clicks, directions, #323), then a tracked PraiseLoop link that counts taps (#324). Instagram and Facebook post stats are not pursued.
+  Why: Owners want to see that what they pay for is working. Per-post Instagram and Facebook stats need Meta App Review, which the owner is not pursuing (#263). Google's performance counts use the access owners already grant for review sync, and calls and directions are closer to revenue than likes. The numbers stay honest: "posted" means owner-confirmed, Google counts are for the whole profile and arrive a few days late, and no number is presented as caused by a single post.
+
 - Date: 2026-11-29
   Decision: Getting posts out without Meta approval: the phone share sheet is the main route, with posting-day reminders (#310) and a desktop fallback (#311); Google Business Profile posts (#312) are the first automatic channel; Meta direct publishing (#234, #263) and a Meta-approved posting service (#313) are parked.
   Why: The owner does not expect Meta to approve the app and does not want owners to need a third-party account (Buffer removed, #29). Meta allows no link that opens a new Instagram or Facebook post with the image and caption filled in, so the share sheet plus one paste is the shortest manual path. The Google Business Profile API access already approved for review sync can also publish posts to the owner's Google profile, so it needs no new approval.
