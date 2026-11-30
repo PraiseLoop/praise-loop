@@ -426,6 +426,161 @@ The resource and quota pages above replaced them.
   date). Keep the existing off/draft/live gate: `draft` preflights without a provider
   call, `live` posts, and Free is refused on every write path.
 
+## Google Business Profile performance (#323) — checked 2026-11-30
+
+Status: feasible. The Business Profile Performance API is a **separate API**
+from the v4 API used for reviews (#46) and local posts (#312), but the same
+`business.manage` grant covers it. An offline client
+(`fetchDailyMetrics` in `lib/integrations/googleBusiness.ts`) is built and
+tested with an injected fake fetch. **No UI, route, worker, migration, flag or
+live call exists yet**, and nothing here authorises a provider call on an
+owner's profile. Storage, scheduling and the Results card copy are part 2.
+
+### Official pages read (all fetched 2026-11-30)
+
+- [Business Profile Performance API overview](https://developers.google.com/my-business/reference/performance/rest)
+  (service endpoint, discovery document, methods, "quota 0 means request access").
+- [fetchMultiDailyMetricsTimeSeries](https://developers.google.com/my-business/reference/performance/rest/v1/locations/fetchMultiDailyMetricsTimeSeries)
+  and [getDailyMetricsTimeSeries](https://developers.google.com/my-business/reference/performance/rest/v1/locations/getDailyMetricsTimeSeries).
+- [DailyMetric](https://developers.google.com/my-business/reference/performance/rest/v1/DailyMetric),
+  [DailyRange](https://developers.google.com/my-business/reference/performance/rest/v1/DailyRange),
+  [Date](https://developers.google.com/my-business/reference/performance/rest/v1/Date)
+  and [TimeSeries / DatedValue](https://developers.google.com/my-business/reference/performance/rest/v1/TimeSeries).
+- [Monthly search keywords](https://developers.google.com/my-business/reference/performance/rest/v1/locations.searchkeywords.impressions.monthly/list)
+  (recorded only; not built) and the [Performance change log](https://developers.google.com/my-business/content/performance/change-log).
+- [Quota limits](https://developers.google.com/my-business/content/limits),
+  [prerequisites](https://developers.google.com/my-business/content/prereqs),
+  [basic setup](https://developers.google.com/my-business/content/basic-setup) and
+  the [sunset / deprecation schedule](https://developers.google.com/my-business/content/sunset-dates).
+- [reportInsights for local posts](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/reportInsights)
+  and [v4 Metric](https://developers.google.com/my-business/reference/rest/v4/Metric).
+- Help centre: [Understand your Business Profile performance & insights](https://support.google.com/business/answer/9918094).
+
+These guessed URLs returned **404** and were not used:
+`.../content/performance-api`, `.../reference/performance/rest/v1/`,
+`.../reference/performance/rest/v1/locations/searchkeywords`,
+`.../content/performance-data`, and several guessed `support.google.com/business/answer/1363915x`
+pages. The reference pages above replaced them.
+
+### Endpoint, request and response
+
+- Base URL / service endpoint: `https://businessprofileperformance.googleapis.com`
+  (discovery document at `/$discovery/rest?version=v1`). The method is
+  `GET https://businessprofileperformance.googleapis.com/v1/{location=locations/*}:fetchMultiDailyMetricsTimeSeries`.
+  The path parameter is documented as **`locations/{locationId}`**, where the
+  id is an unobfuscated listing id — *not* `accounts/{a}/locations/{l}`. Our
+  stored connection name therefore has the account prefix stripped before the
+  call. The request body must be empty.
+- [DailyRange](https://developers.google.com/my-business/reference/performance/rest/v1/DailyRange)
+  has `startDate` and `endDate`, both inclusive. gRPC-transcoded query names in
+  Google's own example are dotted and snake_case:
+  `dailyRange.start_date.year=2026&dailyRange.start_date.month=11&dailyRange.start_date.day=20`
+  and the matching `dailyRange.end_date.*`; each [Date](https://developers.google.com/my-business/reference/performance/rest/v1/Date)
+  has integer `year` (1–9999), `month` (1–12) and `day` (1–31) fields.
+- `dailyMetrics[]` is a repeated required enum query parameter. Google's
+  example sends two `dailyMetrics=...` parameters, so **one request can carry
+  all seven** metrics we need; our client does that.
+- Response: `multiDailyMetricTimeSeries[]` → `dailyMetricTimeSeries[]` →
+  `timeSeries.datedValues[]`. Each tuple has `dailyMetric`, an optional
+  `dailySubEntityType` ("will not be present when breakdown does not exist")
+  and `timeSeries`. A `DatedValue` has `date` (`{year, month, day}`) and a
+  **`value` string that is absent when the value is zero**. An absent value is
+  therefore a *reported zero*, not missing data; we return a 0 row for it. We
+  skip tuples with a `dailySubEntityType` so a breakdown cannot double count,
+  and ignore out-of-range dates.
+
+### Metrics, scope, quota and delays
+
+- The seven [DailyMetric](https://developers.google.com/my-business/reference/performance/rest/v1/DailyMetric)
+  values we request are the four `BUSINESS_IMPRESSIONS_DESKTOP_MAPS`,
+  `BUSINESS_IMPRESSIONS_DESKTOP_SEARCH`, `BUSINESS_IMPRESSIONS_MOBILE_MAPS`,
+  `BUSINESS_IMPRESSIONS_MOBILE_SEARCH`, plus `CALL_CLICKS`, `WEBSITE_CLICKS`
+  and `BUSINESS_DIRECTION_REQUESTS`. None is marked deprecated. `BUSINESS_BOOKINGS`
+  and `BUSINESS_FOOD_MENU_CLICKS` also exist; `MESSAGING_CLICKS` was added on
+  2026-10-14. `BUSINESS_CONVERSATIONS` was deprecated 2024-07-31 (removal
+  2026-01-31) and `BUSINESS_FOOD_ORDERS` on 2025-10-22 (removal 2027-04-22),
+  so neither is used.
+- **Scope:** the method's own authorization section requires
+  `https://www.googleapis.com/auth/business.manage` — the scope our #46
+  connect already requests and the owner has granted. No new consent or scope
+  is needed.
+- **Separate enablement:** yes. The change log says "The Business Performance
+  API will need to be enabled from the
+  [GCP Console](https://console.cloud.google.com/apis/library/businessprofileperformance.googleapis.com).
+  The OAuth scope remains the same." Basic setup's list of seven APIs does
+  not include this one, so it is an extra enable step for the same approved
+  Cloud project. Quota 0 after enabling means API access has not been granted;
+  do not request a quota increase in that case, use the basic-access form.
+- **Quota:** the limits page lists **300 QPM** for the Performance API with no
+  separate QPD figure; exceeding it returns `429` (`RESOURCE_EXHAUSTED` for
+  gRPC). Google recommends pacing requests evenly and exponential backoff with
+  jitter. Our intended volume (one request per active paid connection per day)
+  is far below this.
+- **Reporting delay / history / maximum range: unconfirmed.** The API reference
+  pages read state no number of days of lag, no history depth and no maximum
+  range per request; only that `DailyRange` is inclusive. The help-centre
+  performance page says the *searches* metric is updated at the start of each
+  month and may take up to 5 days to show up (it describes the UI, not the
+  API). The "Google reports these a few days late" wording planned for the
+  Results card is a product choice, not a documented API SLA. Until the
+  owner-approved live test settles it, the client uses a **local guard of 366
+  days per request** (`GOOGLE_PERFORMANCE_MAX_RANGE_DAYS`), not a claimed
+  Google limit; longer histories must be split into several requests.
+- The monthly search keywords endpoint **exists**:
+  `GET https://businessprofileperformance.googleapis.com/v1/{parent=locations/*}/searchkeywords/impressions/monthly`
+  with `monthlyRange.start_month.*` / `end_month.*` (year and month only),
+  `pageSize` (default and maximum 100) and `pageToken`, returning
+  `searchKeywordsCounts[]` (`searchKeyword`, `insightsValue.value` or
+  `.threshold`) plus `nextPageToken`. Recorded for later; **not built**.
+- **Per-post metrics:** the expected answer holds for the current Performance
+  API — its DailyMetric enum and methods are profile-level, with no post name
+  parameter and no per-post metric. The v4
+  `localPosts:reportInsights` endpoint still has a reference page, but the
+  [deprecation schedule](https://developers.google.com/my-business/content/sunset-dates)
+  lists it with support ended 2022-11-21 and **discontinued 2023-02-20, no
+  replacement**, alongside the old `LOCAL_POST_VIEWS_SEARCH` and
+  `LOCAL_POST_ACTIONS_CALL_TO_ACTION` metrics. The Performance change log also
+  lists "Removal of `accounts.locations.localPosts.reportInsights`". So there
+  is no supported way to attribute a daily number to one local post; the
+  Results card may mark a date where posting to Google started, but must never
+  claim a post caused a number.
+
+### What is built (part 1)
+
+`fetchDailyMetrics(accessToken, locationName, range)` on `GoogleBusinessClient`
+uses the same fetch wrapper, 15-second timeout and short `GoogleApiError`
+codes as the reviews and local-post calls, with an injected `fetchImpl` in
+tests. It validates the location name, `YYYY-MM-DD` dates (real calendar days,
+not timestamps), `start <= end`, the token and the local range guard **before
+any network call** (`bad_location`, `bad_date`, `bad_range`, `range_too_long`,
+`bad_access_token`), keeps 4xx/429/5xx as `google_http_<status>` with a parsed
+`Retry-After`, and never logs tokens or provider error text. Exported constants
+are `GOOGLE_PERFORMANCE_DAILY_METRICS`, `GOOGLE_PERFORMANCE_METRICS` and
+`GOOGLE_PERFORMANCE_MAX_RANGE_DAYS`; rows are
+`{ date: "YYYY-MM-DD", metric, value }` with `metric` one of `views` (the sum
+of the four impressions metrics), `calls`, `websiteClicks`, `directions`.
+
+A note for the consumer agent: the existing `refreshAccessToken` on this
+client returns **`Promise<string>`** (a bare access token), not the
+`{ accessToken: string }` shape the shared contract allows; adapt accordingly.
+`scripts/test-google-business.ts` covers the exact URL and repeated/date
+params, location normalisation, sums and reported zeros, ignored breakdown and
+out-of-range values, 400/403/429/500/network codes, malformed responses and
+input rejection with zero fetch calls. No test calls Google.
+
+### Owner tasks
+
+1. In the approved Google Cloud project, enable the **Business Profile
+   Performance API** in the API Library (separate from the seven in basic
+   setup) and confirm its quota is 300 QPM rather than 0. If it is 0, use the
+   GBP basic-access form, not a quota increase request.
+2. Run one owner-approved live test on dev for a verified paid-plan location,
+   using the existing `business.manage` grant, and record only redacted
+   evidence. Settle the unconfirmed delay/history/range observations then.
+3. Part 2 still owes the table and migration, the worker step with `google_sync`-style
+   backoff, the plan gate, and the Results card copy ("Google reports these a
+   few days late") with no causal claim about a post.
+
 ## Apify Google reviews stopgap (#232) — accepted 2026-11-04
 
 Status: built. One owner-approved live run on 2026-11-04, on the owner's own place with a

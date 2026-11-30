@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import {
   GOOGLE_BUSINESS_SCOPE,
   GOOGLE_LOCAL_POST_MAX_SUMMARY,
+  GOOGLE_PERFORMANCE_DAILY_METRICS,
+  GOOGLE_PERFORMANCE_MAX_RANGE_DAYS,
+  GOOGLE_PERFORMANCE_METRICS,
   GoogleApiError,
   googleAuthorizeUrl,
   googleBusinessClient,
@@ -407,6 +410,140 @@ async function main() {
     "bad_image_url"
   );
   assert.equal(badImageFetch.calls.length, 0);
+
+  // #323 part 1: performance metrics, offline. One GET with repeated dailyMetrics
+  // and dotted date parts; the account prefix in the stored name is stripped.
+  const dated = (day: number, value?: string) => ({
+    date: { year: 2026, month: 11, day },
+    ...(value === undefined ? {} : { value })
+  });
+  const series = (metric: string, datedValues: unknown[], extra: Record<string, unknown> = {}) => ({
+    dailyMetric: metric,
+    timeSeries: { datedValues },
+    ...extra
+  });
+  const performanceFetch = fakeFetch(() => ({
+    body: {
+      multiDailyMetricTimeSeries: [{
+        dailyMetricTimeSeries: [
+          series("BUSINESS_IMPRESSIONS_DESKTOP_MAPS", [dated(20, "2"), dated(21, "1")]),
+          series("BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", [dated(20, "3")]),
+          series("BUSINESS_IMPRESSIONS_MOBILE_MAPS", [dated(20, "4")]),
+          series("BUSINESS_IMPRESSIONS_MOBILE_SEARCH", [dated(20, "5")]),
+          series("CALL_CLICKS", [dated(20), dated(21, "3")]),
+          series("WEBSITE_CLICKS", [dated(20, "7")]),
+          series("BUSINESS_DIRECTION_REQUESTS", [dated(20, "0")]),
+          series("BUSINESS_BOOKINGS", [dated(20, "99")]),
+          series("CALL_CLICKS", [dated(20, "50")], { dailySubEntityType: { key: "DEVICE", value: "MOBILE" } }),
+          series("WEBSITE_CLICKS", [dated(19, "88")])
+        ]
+      }]
+    }
+  }));
+  const performance = googleBusinessClient({ config: CONFIG, fetchImpl: performanceFetch.fetchImpl });
+  const range = { start: "2026-11-20", end: "2026-11-21" };
+  assert.deepEqual(
+    await performance.fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range),
+    [
+      { date: "2026-11-20", metric: "views", value: 14 },
+      { date: "2026-11-20", metric: "calls", value: 0 },
+      { date: "2026-11-20", metric: "websiteClicks", value: 7 },
+      { date: "2026-11-20", metric: "directions", value: 0 },
+      { date: "2026-11-21", metric: "views", value: 1 },
+      { date: "2026-11-21", metric: "calls", value: 3 }
+    ],
+    "missing value means a reported zero; impressions are summed; other metrics and breakdowns are ignored"
+  );
+  assert.equal(performanceFetch.calls.length, 1, "all seven metrics fit in one request");
+  const perfCall = performanceFetch.calls[0];
+  assert.equal(perfCall.method, "GET");
+  assert.equal(endpoint(perfCall.url), "https://businessprofileperformance.googleapis.com/v1/locations/l1:fetchMultiDailyMetricsTimeSeries");
+  assert.equal(perfCall.headers.authorization, "Bearer synthetic-access-token");
+  assert.equal(perfCall.headers.accept, "application/json");
+  assert.equal(perfCall.signal, true);
+  assert.deepEqual(perfCall.url.searchParams.getAll("dailyMetrics"), [...GOOGLE_PERFORMANCE_DAILY_METRICS]);
+  const perfParams = new URLSearchParams(perfCall.url.searchParams);
+  perfParams.delete("dailyMetrics");
+  assert.deepEqual(Object.fromEntries(perfParams.entries()), {
+    "dailyRange.start_date.year": "2026",
+    "dailyRange.start_date.month": "11",
+    "dailyRange.start_date.day": "20",
+    "dailyRange.end_date.year": "2026",
+    "dailyRange.end_date.month": "11",
+    "dailyRange.end_date.day": "21"
+  });
+  const alreadyShort = fakeFetch(() => ({ body: {} }));
+  await googleBusinessClient({ config: CONFIG, fetchImpl: alreadyShort.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "locations/l1", range);
+  assert.equal(alreadyShort.calls.length, 1, "an already-normalised name is accepted");
+  assert.equal(endpoint(alreadyShort.calls[0].url), "https://businessprofileperformance.googleapis.com/v1/locations/l1:fetchMultiDailyMetricsTimeSeries");
+  const omittedSeries = fakeFetch(() => ({ body: {} }));
+  assert.deepEqual(
+    await googleBusinessClient({ config: CONFIG, fetchImpl: omittedSeries.fetchImpl })
+      .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range),
+    [],
+    "a metric Google does not return is not invented as a zero"
+  );
+
+  // Performance refusals use the same short codes as the other Google calls.
+  const perfBadRequest = fakeFetch(() => ({ status: 400, body: { error: { message: "provider said synthetic-secret" } } }));
+  const perf400 = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: perfBadRequest.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range).then(() => null, e => e));
+  assert.deepEqual([perf400.status, perf400.code], [400, "google_http_400"]);
+  const perfForbidden = fakeFetch(() => ({ status: 403, body: {} }));
+  const perf403 = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: perfForbidden.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range).then(() => null, e => e));
+  assert.deepEqual([perf403.status, perf403.code], [403, "google_http_403"]);
+  const perfLimited = fakeFetch(() => ({ status: 429, headers: { "retry-after": "4" }, body: {} }));
+  const perf429 = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: perfLimited.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range).then(() => null, e => e));
+  assert.deepEqual([perf429.status, perf429.code, perf429.retryAfterMs], [429, "google_http_429", 4000]);
+  const perfServer = fakeFetch(() => ({ status: 500, body: { error: { message: "provider said synthetic-secret" } } }));
+  const perf500 = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: perfServer.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range).then(() => null, e => e));
+  assert.deepEqual([perf500.status, perf500.code], [500, "google_http_500"]);
+  const perfOffline = fakeFetch(() => ({ fail: true }));
+  const perfNetwork = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: perfOffline.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range).then(() => null, e => e));
+  assert.deepEqual([perfNetwork.status, perfNetwork.code], [0, "network"]);
+
+  // A malformed provider response is a short code, never leaked provider text.
+  for (const body of [
+    { multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: [series("CALL_CLICKS", [dated(20, "twelve")])] }] },
+    { multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: [series("CALL_CLICKS", [{ date: { year: 2026, month: 2, day: 30 }, value: "1" }])] }] },
+    { multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: "not-a-list" }] }
+  ]) {
+    const malformedPerf = fakeFetch(() => ({ body }));
+    const shape = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: malformedPerf.fetchImpl })
+      .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", range).then(() => null, e => e));
+    assert.deepEqual([shape.status, shape.code], [200, "bad_response"]);
+  }
+
+  // Every input is checked before a network call: names, dates, order, length, token.
+  const invalidInputs: Array<[string, string, { start: string; end: string }, string, string]> = [
+    ["synthetic-access-token", "locations/../l1", range, "bad_location", "bad location"],
+    ["synthetic-access-token", "accounts/aa/locations/l1/extra", range, "bad_location", "extra path segment"],
+    ["", "accounts/aa/locations/l1", range, "bad_access_token", "empty token"],
+    ["synthetic-access-token", "accounts/aa/locations/l1", { start: "2026-11-30T00:00:00Z", end: "2026-12-01" }, "bad_date", "timestamp"],
+    ["synthetic-access-token", "accounts/aa/locations/l1", { start: "2026-02-30", end: "2026-03-01" }, "bad_date", "impossible date"],
+    ["synthetic-access-token", "accounts/aa/locations/l1", { start: "2026-1-01", end: "2026-01-02" }, "bad_date", "unpadded month"],
+    ["synthetic-access-token", "accounts/aa/locations/l1", { start: "2026-11-22", end: "2026-11-21" }, "bad_range", "reversed range"],
+    ["synthetic-access-token", "accounts/aa/locations/l1", { start: "2025-11-29", end: "2026-11-30" }, "range_too_long", "over the local guard"],
+    ["synthetic-access-token", "accounts/aa/locations/l1", { start: undefined as unknown as string, end: "2026-11-21" }, "bad_date", "missing date"]
+  ];
+  for (const [token, location, dates, code, label] of invalidInputs) {
+    const guarded = fakeFetch(() => ({ body: {} }));
+    const error = refusal(await googleBusinessClient({ config: CONFIG, fetchImpl: guarded.fetchImpl })
+      .fetchDailyMetrics(token, location, dates).then(() => null, e => e));
+    assert.equal(error.code, code, label);
+    assert.equal(guarded.calls.length, 0, `${label} is rejected before any fetch`);
+  }
+  assert.equal(GOOGLE_PERFORMANCE_MAX_RANGE_DAYS, 366, "one request is capped at a leap year");
+  const atGuard = fakeFetch(() => ({ body: {} }));
+  await googleBusinessClient({ config: CONFIG, fetchImpl: atGuard.fetchImpl })
+    .fetchDailyMetrics("synthetic-access-token", "accounts/aa/locations/l1", { start: "2025-11-30", end: "2026-11-30" });
+  assert.equal(atGuard.calls.length, 1, "exactly the guard limit still calls");
+  assert.deepEqual(GOOGLE_PERFORMANCE_METRICS, ["views", "calls", "websiteClicks", "directions"]);
 
   // No thrown message carries a token, code, secret or provider error text.
   assert.ok(errors.length >= 9, "every failure path was exercised");

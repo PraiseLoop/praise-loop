@@ -43,9 +43,10 @@ function fakeClient(opts: { locations?: GoogleLocation[]; exchangeError?: Error;
     },
     async refreshAccessToken() { return "synthetic-access-token"; },
     async listReviews() { return { reviews: [] }; },
-    // #312 local-post methods are not used by the connect flow; this fake only needs to satisfy the type.
+    // #312 local-post and #323 performance methods are not used by the connect flow; this fake only needs to satisfy the type.
     async createLocalPost() { return { name: "accounts/1/locations/2/localPosts/p1", state: "PROCESSING" }; },
     async getLocalPost() { return { state: "LIVE" }; },
+    async fetchDailyMetrics() { return []; },
     async revoke(token) { calls.revoked.push(token); }
   };
   return { client, calls };

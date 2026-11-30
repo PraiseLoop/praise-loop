@@ -496,8 +496,9 @@ stopping writes first; retain audit events, revision columns, and immutable medi
 ## Results card (#322)
 
 The This Week page opens with a compact **Results** card for the current business,
-above the draft sections. It uses only data PraiseLoop already stores — no new
-integration and no invented metrics (nothing about time saved, reach or views).
+above the draft sections. Its own counts come from data PraiseLoop already stores —
+no invented metrics (nothing about time saved or impact). A second, clearly separate
+row shows Google's own numbers when the owner has connected a paid profile.
 
 - **Period switch:** This month (default), Last month and All time (since the
   business was created). Every count and month boundary uses the business's timezone;
@@ -514,19 +515,34 @@ integration and no invented metrics (nothing about time saved, reach or views).
   shows, and a business with no reviews shows none.
 - **Reviews turned into posts:** distinct reviews quoted by drafts posted in the
   period. Deleted reviews (whose draft keeps its post) are not counted.
+- **On Google (#323):** a second row shows **Views**, **Calls**, **Website clicks**
+  and **Directions** over the same period, with the note "Google reports these a few
+  days late (latest: <date>)". These are profile-level numbers from Google's Business
+  Profile Performance API, stored per business and calendar day by the worker
+  (`google_daily_metrics`). They are never phrased as caused by a post; when Google
+  posting (#312 part 2) ships, the card may mark the first posting date alongside
+  them. The row is absent — not zeroed — when `GOOGLE_PERFORMANCE_SYNC` is off, the
+  owner is on Free or lapsed, there is no active Google connection, or no day has
+  been fetched yet. The switch needs `GOOGLE_REVIEW_SYNC` as well, because the
+  Performance API may have to be enabled in our Cloud project first.
 - A business with nothing yet shows a plain "Your results will show up here once
-  you post" instead of zeros. All figures come from `GET /api/results?businessId=&period=`,
-  which is business-scoped and owner-checked like the other read routes; the counting
-  lives in `lib/services/results.ts`. The card is one short row on desktop and wraps
-  to two columns at phone width (360/390px). Google profile performance (#323) and a
-  tracked link (#324) are later additions; a monthly email can reuse these numbers.
+  you post" instead of zeros; the "On Google" row can still appear for a connected
+  business. All figures come from `GET /api/results?businessId=&period=`, which is
+  business-scoped and owner-checked like the other read routes; the counting lives
+  in `lib/services/results.ts`. The card is one short row on desktop, wraps its own
+  figures to two columns at phone width (360/390px), and keeps all four Google
+  figures on one compact row. A tracked link (#324) is a later addition; a monthly
+  email can reuse these numbers.
 
 Tests: `scripts/test-results.ts` covers period boundaries (including DST), each
 status once, archived/failed claims and shares, deleted rows, another owner's
-business, empty businesses and rating trends; `scripts/test-results-browser.ts`
-checks the rendered card, the period switch and phone layout, and the dev seed test
-asserts demo businesses have non-empty results. Rollback: remove the card, route,
-service and tests; no schema or integration change is involved.
+business, empty businesses, rating trends and the Google block (null cases, sums and
+month boundaries); `scripts/test-google-performance.ts` covers the worker claim,
+batch, backfill/overlap, upsert and revocation with an injected client;
+`scripts/test-results-browser.ts` checks the rendered card, the "On Google" row, the
+period switch and phone layout; the dev seed test asserts demo businesses have
+non-empty results. Rollback: remove the card's Google row, the worker step and the
+new table; the seeds deliberately contain no Google connection or metrics.
 
 ## Posting from the web approval queue (#274)
 

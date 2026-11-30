@@ -47,6 +47,25 @@ export function decryptToken(blob: string, owner: string, business: number) {
   return Buffer.concat([d.update(Buffer.from(body, "base64")), d.final()]).toString("utf8");
 }
 
+/**
+ * Shared failure path for Google syncs (#46 reviews, #323 metrics). Revoked consent
+ * drops the credential under the lock of the credential the sync started with, so a
+ * reconnect made while a request was in flight cannot be revoked by a stale sync.
+ * Other failures only record a short code; nothing here logs provider text.
+ */
+export async function markConnectionFailure(
+  conn: { id: string; encryptedRefreshToken: string },
+  status: "revoked" | "failed",
+  code: string
+): Promise<void> {
+  await query(
+    `UPDATE google_connections SET last_error_code=$2, status=CASE WHEN $3 THEN 'revoked' ELSE status END,
+       encrypted_refresh_token=CASE WHEN $3 THEN NULL ELSE encrypted_refresh_token END
+     WHERE id=$1 AND encrypted_refresh_token=$4`,
+    [conn.id, code, status === "revoked", conn.encryptedRefreshToken]
+  );
+}
+
 /** Owner-authorized connect. Returns null when the owner does not own the business. */
 export async function connect(owner: string, businessId: number, location: string, refreshToken: string, locationTitle?: string | null) {
   const own = await query("SELECT 1 FROM businesses WHERE id=$1 AND owner_id=$2", [businessId, owner]);
@@ -54,14 +73,21 @@ export async function connect(owner: string, businessId: number, location: strin
   // A reconnect starts a new connection (possibly to another location): clear the old
   // sync stats too, so the card reads "Not synced yet" until this credential first syncs.
   // last_sync_count is NOT NULL DEFAULT 0 (migration 015), so reset to that default.
-  const r = await query<{ id: string }>(
-    `INSERT INTO google_connections(business_id,owner_id,location_name,encrypted_refresh_token,location_title)
-     VALUES($1,$2,$3,$4,$5) ON CONFLICT(business_id) DO UPDATE SET location_name=$3, encrypted_refresh_token=$4,
-     location_title=$5, status='active', page_checkpoint=NULL, last_error_code=NULL, last_attempt_at=NULL,
-     last_sync_at=NULL, last_sync_count=0
-     WHERE google_connections.owner_id=$2 RETURNING id`,
-    [businessId, owner, location, encryptToken(refreshToken, owner, businessId), locationTitle ?? null]);
-  return r.rows[0]?.id ?? null;
+  const encrypted = encryptToken(refreshToken, owner, businessId);
+  return transaction(async () => {
+    // Performance numbers (#323) belong to one location: switching location drops the
+    // old location's days so the Results card never mixes two profiles.
+    await query(`DELETE FROM google_daily_metrics WHERE business_id=$1 AND EXISTS(
+      SELECT 1 FROM google_connections WHERE business_id=$1 AND owner_id=$2 AND location_name<>$3)`, [businessId, owner, location]);
+    const r = await query<{ id: string }>(
+      `INSERT INTO google_connections(business_id,owner_id,location_name,encrypted_refresh_token,location_title)
+       VALUES($1,$2,$3,$4,$5) ON CONFLICT(business_id) DO UPDATE SET location_name=$3, encrypted_refresh_token=$4,
+       location_title=$5, status='active', page_checkpoint=NULL, last_error_code=NULL, last_attempt_at=NULL,
+       last_sync_at=NULL, last_sync_count=0, last_metrics_attempt_at=NULL
+       WHERE google_connections.owner_id=$2 RETURNING id`,
+      [businessId, owner, location, encrypted, locationTitle ?? null]);
+    return r.rows[0]?.id ?? null;
+  });
 }
 
 /** Stops sync and drops the stored credential first, then revokes at Google best-effort. */
@@ -106,9 +132,7 @@ export async function syncReviews(client: GoogleReviewsClient, businessId: numbe
   // Guarded by the credential this sync started with, so a stale sync cannot revoke or
   // mark failed a connection the owner reconnected while the request was in flight.
   const fail = async (code: string, status: "revoked" | "failed", n: { imported: number; updated: number }) => {
-    await query(`UPDATE google_connections SET last_error_code=$2, status=CASE WHEN $3 THEN 'revoked' ELSE status END,
-      encrypted_refresh_token=CASE WHEN $3 THEN NULL ELSE encrypted_refresh_token END
-      WHERE id=$1 AND encrypted_refresh_token=$4`, [conn.id, code, status === "revoked", conn.encrypted_refresh_token]);
+    await markConnectionFailure({ id: conn.id, encryptedRefreshToken: conn.encrypted_refresh_token! }, status, code);
     return { status, errorCode: code, ...n };
   };
   const n = { imported: 0, updated: 0 };

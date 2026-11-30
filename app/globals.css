@@ -166,13 +166,24 @@ summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor
 .pl-results-period { min-height: 44px; padding: 0 12px; font-size: 13px; }
 .pl-results-period-active { border-color: var(--pl-green); background: var(--pl-green-soft); color: var(--pl-green); }
 .pl-results-grid { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; }
-.pl-results-stat { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pl-results-stat { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
 .pl-results-stat dd { margin: 0; font-family: var(--pl-display); font-size: 22px; font-weight: 700; line-height: 1.1; }
 .pl-results-empty { margin: 0; }
 .pl-results-detail { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* Google's own numbers (#323) sit in a second, clearly separate row. Four compact
+   figures, even on a phone, so the card still leaves the draft sections in view. */
+.pl-results-google { border-top: 1px solid var(--pl-line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pl-results-google h3 { margin: 0; }
+.pl-results-google-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; }
+.pl-results-google-grid .pl-results-stat dd { font-size: 17px; }
+.pl-results-google p { margin: 0; }
 @media (max-width: 640px) {
   .pl-results { padding: 14px 16px; }
-  .pl-results-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Four short figures per row on phones too, so the posts stay in view. */
+  .pl-results-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; }
+  .pl-results-stat dt { font-size: 11px; line-height: 1.2; }
+  .pl-results-stat dd { font-size: 18px; }
+  .pl-results-google-grid .pl-results-stat dd { font-size: 15px; }
   .pl-results-period { padding: 0 10px; font-size: 12px; }
 }
 .pl-skipped-list { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: 12px; }

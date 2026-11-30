@@ -10,6 +10,9 @@ const ACCOUNTS_URL = "https://mybusinessaccountmanagement.googleapis.com/v1/acco
 const LOCATIONS_BASE = "https://mybusinessbusinessinformation.googleapis.com/v1";
 // The v4 Google My Business API hosts both reviews and local posts.
 const REVIEWS_BASE = "https://mybusiness.googleapis.com/v4";
+// #323: Performance is a separate service, and its methods take locations/{locationId}
+// (not the accounts/{a}/locations/{l} names we store on google_connections).
+const PERFORMANCE_BASE = "https://businessprofileperformance.googleapis.com/v1";
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 10;
 const ACCOUNT_NAME = /^accounts\/[^/]+$/;
@@ -23,6 +26,30 @@ const LOCAL_POST_NAME = /^accounts\/[A-Za-z0-9_-]+\/locations\/[A-Za-z0-9_-]+\/l
  * widely reported UI cap; the owner-approved live test must settle the real value.
  */
 export const GOOGLE_LOCAL_POST_MAX_SUMMARY = 1500;
+
+/**
+ * #323: the seven `DailyMetric` enum values we request in one call. Repeated
+ * `dailyMetrics` query parameters are documented by Google; these values are
+ * not deprecated in the enum read on 2026-11-30.
+ */
+export const GOOGLE_PERFORMANCE_DAILY_METRICS = [
+  "BUSINESS_IMPRESSIONS_DESKTOP_MAPS",
+  "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH",
+  "BUSINESS_IMPRESSIONS_MOBILE_MAPS",
+  "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
+  "CALL_CLICKS",
+  "WEBSITE_CLICKS",
+  "BUSINESS_DIRECTION_REQUESTS"
+] as const;
+/** The four rows we store per day; `views` is the sum of the four impression metrics. */
+export const GOOGLE_PERFORMANCE_METRICS = ["views", "calls", "websiteClicks", "directions"] as const;
+/**
+ * Local guard, not a documented Google limit: Google's current reference does
+ * not state a maximum daily range, so we cap one request at a leap year. Callers
+ * wanting longer histories must split the range into several requests.
+ */
+export const GOOGLE_PERFORMANCE_MAX_RANGE_DAYS = 366;
+
 const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
 type Env = Record<string, string | undefined>;
@@ -56,6 +83,12 @@ export type GoogleTokens = { refreshToken: string; accessToken: string; scope: s
 export type GoogleLocalPost = { name: string; state: string; searchUrl?: string };
 export type GoogleLocalPostInput = { summary: string; imageUrl: string };
 
+/** #323 contract, implemented here structurally so the worker need not import this file's types. */
+export type GooglePerformanceMetric = (typeof GOOGLE_PERFORMANCE_METRICS)[number];
+/** One row per day per metric; `date` is the location's calendar day as Google reports it. */
+export type GoogleDailyMetric = { date: string; metric: GooglePerformanceMetric; value: number };
+export type GoogleDailyMetricRange = { start: string; end: string };
+
 /** The read-only contract the existing sync already consumes. */
 export interface GoogleReviewsClient {
   refreshAccessToken(refreshToken: string): Promise<string>;
@@ -69,6 +102,8 @@ export interface GoogleBusinessClient extends GoogleReviewsClient {
   /** #312 part 1: offline write/read client. No route or worker calls these yet. */
   createLocalPost(accessToken: string, location: string, input: GoogleLocalPostInput): Promise<GoogleLocalPost>;
   getLocalPost(accessToken: string, postName: string): Promise<{ state: string }>;
+  /** #323 part 1: profile-level daily metrics. Offline; no worker calls it yet. */
+  fetchDailyMetrics(accessToken: string, locationName: string, range: GoogleDailyMetricRange): Promise<GoogleDailyMetric[]>;
 }
 
 function value(env: Env, key: string): string | null {
@@ -150,6 +185,91 @@ function listField(body: Json, key: string): unknown[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new GoogleApiError(200, "bad_response");
   return value;
+}
+
+/** A `YYYY-MM-DD` input or provider date, validated as a real Gregorian day. */
+function parseDay(input: unknown, code: string, status = 0): { year: number; month: number; day: number; iso: string; epoch: number } {
+  if (typeof input !== "string") throw new GoogleApiError(status, code);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input);
+  if (!match) throw new GoogleApiError(status, code);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) throw new GoogleApiError(status, code);
+  const utc = new Date(0);
+  utc.setUTCFullYear(year, month - 1, day);
+  utc.setUTCHours(0, 0, 0, 0);
+  if (utc.getUTCFullYear() !== year || utc.getUTCMonth() + 1 !== month || utc.getUTCDate() !== day) {
+    throw new GoogleApiError(status, code);
+  }
+  return { year, month, day, iso: input, epoch: utc.getTime() / 86_400_000 };
+}
+
+/** Stored names carry an account prefix; the Performance API only wants locations/{id}. */
+function performanceLocation(location: string): string {
+  const match = typeof location === "string" ? BUSINESS_LOCATION_NAME.exec(location) : null;
+  if (!match || !/^[A-Za-z0-9_-]+$/.test(match[2])) throw new GoogleApiError(0, "bad_location");
+  return `locations/${match[2]}`;
+}
+
+/** Google omits `value` when the count is zero; every other shape is a bad response. */
+function dailyValue(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== "string" || !/^\d+$/.test(value)) throw new GoogleApiError(200, "bad_response");
+  const count = Number(value);
+  if (!Number.isSafeInteger(count)) throw new GoogleApiError(200, "bad_response");
+  return count;
+}
+
+const GOOGLE_TO_PERFORMANCE_METRIC: Record<string, GooglePerformanceMetric> = {
+  BUSINESS_IMPRESSIONS_DESKTOP_MAPS: "views",
+  BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: "views",
+  BUSINESS_IMPRESSIONS_MOBILE_MAPS: "views",
+  BUSINESS_IMPRESSIONS_MOBILE_SEARCH: "views",
+  CALL_CLICKS: "calls",
+  WEBSITE_CLICKS: "websiteClicks",
+  BUSINESS_DIRECTION_REQUESTS: "directions"
+};
+
+/** Flatten the nested response into dated rows, summing impressions into `views`. */
+function dailyMetricsOf(body: Json, from: number, to: number): GoogleDailyMetric[] {
+  const byMetric = new Map<GooglePerformanceMetric, Map<string, number>>();
+  for (const group of listField(body, "multiDailyMetricTimeSeries")) {
+    if (!isJson(group)) throw new GoogleApiError(200, "bad_response");
+    for (const tuple of listField(group, "dailyMetricTimeSeries")) {
+      if (!isJson(tuple)) throw new GoogleApiError(200, "bad_response");
+      // We never request a breakdown; skip one if Google returns it so we cannot double count.
+      if (tuple.dailySubEntityType !== undefined && tuple.dailySubEntityType !== null) continue;
+      const metric = typeof tuple.dailyMetric === "string" ? GOOGLE_TO_PERFORMANCE_METRIC[tuple.dailyMetric] : undefined;
+      if (!metric) continue;
+      if (!isJson(tuple.timeSeries)) throw new GoogleApiError(200, "bad_response");
+      let perDay = byMetric.get(metric);
+      if (!perDay) { perDay = new Map(); byMetric.set(metric, perDay); }
+      for (const point of listField(tuple.timeSeries, "datedValues")) {
+        if (!isJson(point)) throw new GoogleApiError(200, "bad_response");
+        const date = parseDay(
+          isJson(point.date)
+            ? `${String(point.date.year).padStart(4, "0")}-${String(point.date.month).padStart(2, "0")}-${String(point.date.day).padStart(2, "0")}`
+            : null,
+          "bad_response",
+          200
+        );
+        if (date.epoch < from || date.epoch > to) continue;
+        perDay.set(date.iso, (perDay.get(date.iso) ?? 0) + dailyValue(point.value));
+      }
+    }
+  }
+  const dates = new Set<string>();
+  for (const perDay of byMetric.values()) for (const date of perDay.keys()) dates.add(date);
+  const rows: GoogleDailyMetric[] = [];
+  for (const date of [...dates].sort()) {
+    for (const metric of GOOGLE_PERFORMANCE_METRICS) {
+      const perDay = byMetric.get(metric);
+      const value = perDay?.get(date);
+      if (value !== undefined) rows.push({ date, metric, value });
+    }
+  }
+  return rows;
 }
 
 function addressOf(value: unknown): string | null {
@@ -357,6 +477,34 @@ class RestGoogleBusinessClient implements GoogleBusinessClient {
     const body = await this.json<Json>(new URL(`${REVIEWS_BASE}/${postName}`), this.authorized(accessToken));
     if (typeof body.state !== "string" || !body.state) throw new GoogleApiError(200, "bad_response");
     return { state: body.state };
+  }
+
+  /**
+   * #323 part 1: one request for all seven daily metrics. All validation is
+   * local and happens before any fetch; provider text and tokens are never
+   * echoed. Dates are Google's location-calendar days (the API has no timezone
+   * parameter), so this client does not reinterpret them in our timezone.
+   */
+  async fetchDailyMetrics(accessToken: string, locationName: string, range: GoogleDailyMetricRange): Promise<GoogleDailyMetric[]> {
+    if (typeof accessToken !== "string" || !accessToken.trim()) throw new GoogleApiError(0, "bad_access_token");
+    const location = performanceLocation(locationName);
+    if (!range || typeof range !== "object") throw new GoogleApiError(0, "bad_range");
+    const start = parseDay(range.start, "bad_date");
+    const end = parseDay(range.end, "bad_date");
+    if (start.epoch > end.epoch) throw new GoogleApiError(0, "bad_range");
+    const days = end.epoch - start.epoch + 1;
+    if (days > GOOGLE_PERFORMANCE_MAX_RANGE_DAYS) throw new GoogleApiError(0, "range_too_long");
+
+    const url = new URL(`${PERFORMANCE_BASE}/${location}:fetchMultiDailyMetricsTimeSeries`);
+    for (const metric of GOOGLE_PERFORMANCE_DAILY_METRICS) url.searchParams.append("dailyMetrics", metric);
+    url.searchParams.set("dailyRange.start_date.year", String(start.year));
+    url.searchParams.set("dailyRange.start_date.month", String(start.month));
+    url.searchParams.set("dailyRange.start_date.day", String(start.day));
+    url.searchParams.set("dailyRange.end_date.year", String(end.year));
+    url.searchParams.set("dailyRange.end_date.month", String(end.month));
+    url.searchParams.set("dailyRange.end_date.day", String(end.day));
+    const body = await this.json<Json>(url, this.authorized(accessToken));
+    return dailyMetricsOf(body, start.epoch, end.epoch);
   }
 
   async revoke(refreshToken: string): Promise<void> {

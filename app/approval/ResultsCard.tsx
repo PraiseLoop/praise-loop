@@ -12,9 +12,15 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
   return (
     <div className="pl-results-stat">
       <dt className="pl-small pl-muted">{label}</dt>
-      <dd data-testid={testId}>{value}</dd>
+      <dd data-testid={testId}>{value.toLocaleString()}</dd>
     </div>
   );
+}
+
+// "2026-11-27" → "Nov 27" without shifting the calendar day through a timezone.
+function shortDay(day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 // Own data only: no integration, no invented metrics. This sits above the This
@@ -79,6 +85,22 @@ export default function ResultsCard() {
           </p>
         </>
       )}
+      {results.google ? (
+        <div className="pl-results-google" data-testid="results-google">
+          <h3 className="pl-small pl-muted">On Google</h3>
+          <dl className="pl-results-grid pl-results-google-grid">
+            <Stat label="Views" value={results.google.views} testId="results-google-views" />
+            <Stat label="Calls" value={results.google.calls} testId="results-google-calls" />
+            <Stat label="Website clicks" value={results.google.websiteClicks} testId="results-google-website-clicks" />
+            <Stat label="Directions" value={results.google.directions} testId="results-google-directions" />
+          </dl>
+          <p className="pl-small pl-muted" data-testid="results-google-note">
+            Google reports these a few days late <span style={{ whiteSpace: "nowrap" }}>(latest: {shortDay(results.google.lastDay)})</span>
+          </p>
+        </div>
+      ) : null}
+      {/* #312 part 2 may mark the first Google posting day here. Never phrase these
+          profile-level numbers as caused by a post. */}
     </section>
   );
 }

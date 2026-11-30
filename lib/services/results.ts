@@ -1,8 +1,12 @@
 import { query } from "../db";
 import { RESULTS_PERIODS, type ResultsPeriod } from "../resultsPeriods";
+import { entitlementsFor } from "./entitlements";
+import { googlePerformanceEnabled } from "./googlePerformance";
 
 export { RESULTS_PERIODS } from "../resultsPeriods";
 export type { ResultsPeriod } from "../resultsPeriods";
+
+type Env = Record<string, string | undefined>;
 
 export type Results = {
   period: ResultsPeriod;
@@ -24,6 +28,15 @@ export type Results = {
     startingAverage: number | null;
     trend: boolean;
   };
+  /** Google's own numbers, never attributed to a post. Null when not available for this owner/period. */
+  google: {
+    views: number;
+    calls: number;
+    websiteClicks: number;
+    directions: number;
+    /** Latest day included in the sums, `YYYY-MM-DD` in the business's calendar. */
+    lastDay: string;
+  } | null;
   empty: boolean;
 };
 
@@ -39,12 +52,66 @@ type ResultRow = {
 
 const MIN_TREND_REVIEWS = 3;
 
+type GoogleRow = {
+  owner_id: string;
+  row_count: number;
+  views: number;
+  calls: number;
+  website_clicks: number;
+  directions: number;
+  last_day: string | null;
+};
+
+/**
+ * Google's profile-level numbers live in their own table and are only shown when the
+ * switch is on, the owner still has the paid entitlement and a live connection, and
+ * at least one day has been stored. Period days are calendar dates in the business's
+ * timezone, so a month boundary does not move with DST or the server's timezone.
+ */
+async function googleResultsFor(businessId: number, period: ResultsPeriod, now: Date, env: Env): Promise<Results["google"]> {
+  if (!googlePerformanceEnabled(env)) return null;
+  const row = (await query<GoogleRow>(
+    `WITH bounds AS (
+       SELECT b.timezone,
+         CASE
+           WHEN $2 = 'all_time' THEN NULL::date -- Google's history, incl. the 90-day backfill before the business joined
+           WHEN $2 = 'last_month' THEN (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) - interval '1 month')::date
+           ELSE date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone))::date
+         END AS from_day,
+         CASE
+           WHEN $2 = 'all_time' THEN NULL::date
+           WHEN $2 = 'last_month' THEN date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone))::date
+           ELSE (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) + interval '1 month')::date
+         END AS to_day
+       FROM businesses b WHERE b.id = $1
+     )
+     SELECT c.owner_id, count(m.day)::int AS row_count,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='views'), 0)::int AS views,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='calls'), 0)::int AS calls,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='websiteClicks'), 0)::int AS website_clicks,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='directions'), 0)::int AS directions,
+       max(m.day)::text AS last_day
+     FROM google_connections c CROSS JOIN bounds b
+     LEFT JOIN google_daily_metrics m ON m.business_id=$1
+       AND (b.from_day IS NULL OR m.day >= b.from_day) AND (b.to_day IS NULL OR m.day < b.to_day)
+     WHERE c.business_id=$1 AND c.status='active' AND c.encrypted_refresh_token IS NOT NULL
+     GROUP BY c.owner_id`,
+    [businessId, period, now.toISOString()]
+  )).rows[0];
+  if (!row || !row.row_count || !row.last_day) return null;
+  if (!(await entitlementsFor(row.owner_id)).limits.reviewSync) return null;
+  return {
+    views: row.views, calls: row.calls, websiteClicks: row.website_clicks,
+    directions: row.directions, lastDay: row.last_day
+  };
+}
+
 /**
  * Server-computed, business-scoped results. Ownership is checked by the route; this
  * service is deliberately free of session state so the DB suite can call it directly.
  * `now` is injectable so period boundaries in the business's timezone can be tested.
  */
-export async function resultsFor(businessId: number, period: ResultsPeriod, now: Date = new Date()): Promise<Results> {
+export async function resultsFor(businessId: number, period: ResultsPeriod, now: Date = new Date(), env: Env = process.env): Promise<Results> {
   if (!Number.isSafeInteger(businessId) || businessId <= 0) throw new Error("Valid businessId is required");
   if (!RESULTS_PERIODS.includes(period)) throw new Error("Invalid results period");
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error("Valid now is required");
@@ -117,6 +184,7 @@ export async function resultsFor(businessId: number, period: ResultsPeriod, now:
       // An unchanged rating is not a trend: show just the current average.
       trend: row.starting_average !== null && row.average !== null && row.starting_average !== row.average
     },
+    google: await googleResultsFor(businessId, period, now, env),
     empty: !row.made && !row.approved && !row.posted && !row.turned_into_posts && !row.new_reviews && row.average === null
   };
 }
