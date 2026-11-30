@@ -151,6 +151,12 @@ export const SEED_BUSINESSES: BusinessSeed[] = [
         status: "approved"
       },
       {
+        review: "sample-bike-002",
+        quote: "No upselling, just a clear list of what actually needed doing.",
+        caption: "Brake pads, true wheels and a straight answer. Thanks, Annika.",
+        status: "shared"
+      },
+      {
         review: "sample-bike-007",
         quote: "I learned more in ten minutes than in a year of guessing.",
         caption: "",
@@ -181,6 +187,12 @@ export const SEED_BUSINESSES: BusinessSeed[] = [
         quote: "They made a birthday cake for my daughter at short notice and even wrote her name on it in icing. Truly kind people.",
         caption: "A last-minute birthday cake is always worth the extra icing. Happy birthday!",
         status: "approved"
+      },
+      {
+        review: "sample-cafe-002",
+        quote: "Quiet corner, fast wifi, and the cinnamon buns sell out for a reason.",
+        caption: "A quiet corner and a warm bun — our favourite kind of morning. Cinnamon buns back tomorrow at 8.",
+        status: "shared"
       },
       {
         review: "sample-cafe-013",

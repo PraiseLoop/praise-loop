@@ -4,7 +4,7 @@
 who are about to change it. It summarises and links; the detailed, authoritative text lives in the
 other docs. When you change behaviour, update the detailed doc and the matching line here.
 
-Last reviewed: 2026-11-29 (Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
+Last reviewed: 2026-11-30 (Results card on This Week with posts, reviews and the period switch from our own data, #322; Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
 
 | Doc | What it is the source of truth for |
 | --- | --- |
@@ -277,6 +277,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Invite-only sign-up (pilot gate) | shipped; production sets `SIGNUP_MODE=invite` | #195 |
 | Phone queue, detail, share sheet, Save to Photos, new version | shipped; device runs pending | #86, #87 |
 | Web share sheet and desktop save+copy with Meta/instagram links | shipped; desktop device check pending | #274, #311 |
+| Results card (posts and reviews over time) | shipped; our own data only, no integration | #322 |
 | Demo owner picker, dev seeder | shipped | #129, #154 |
 | Brand voice from a website (Pro) | shipped | #97 |
 | Microsoft sign-in | shipped; never run live | #158 |

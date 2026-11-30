@@ -110,6 +110,10 @@ async function main() {
             };
 
             await visit("/approval", () => page.getByRole("article", { name: new RegExp(`^Post #${ready} `) }).waitFor(), "Approval");
+            // Results card (#322) sits above the sections at both phone widths.
+            const results = page.getByRole("region", { name: "Results" });
+            await results.waitFor();
+            await assertPhoneLayout(page, "Approval (results)", width);
             const approvalSection = (name: RegExp) => page.getByRole("region", { name });
             for (const [heading, id] of [["Needs your OK", ready], ["Ready to post", approved], ["Needs attention", failed], ["Being made", making]] as const) {
               await approvalSection(new RegExp(`^${heading} · 1$`)).waitFor();

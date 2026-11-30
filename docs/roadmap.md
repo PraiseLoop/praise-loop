@@ -5,7 +5,7 @@ promise: the GitHub issues are the source of truth for scope and acceptance crit
 and this file says which ones to take, in what order, and what is waiting on the owner.
 **Update it in the same PR that finishes or reshapes an item** (see the last section).
 
-Last updated: 2026-11-30 (results plan: Results card, Google profile performance and a tracked link, #322, #323, #324; Google Business Profile posts feasibility checked and offline client built, #312 part 1; posting-day reminders built on the owner's posting slots with a card link and opt-out, #310; desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
+Last updated: 2026-11-30 (Results card built on This Week with a period switch, #322; results plan: Results card, Google profile performance and a tracked link, #322, #323, #324; Google Business Profile posts feasibility checked and offline client built, #312 part 1; posting-day reminders built on the owner's posting slots with a card link and opt-out, #310; desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
 approvals, order and costs), #99 (native app, parked).
 
 **Current strategy: validate on the web first, for $0** (decided 2026-11-10, see
@@ -54,6 +54,12 @@ Built and on `master`:
 - **Web on phones:** every owner page fits 360×800 and 390×844 with no horizontal page
   scrolling, 44px controls, 16px text fields and tab-bar clearance; the browser test
   (`scripts/test-phone-width-browser.ts`) walks them at both sizes (#276).
+- **Results card (#322):** This Week opens with a compact, owner-scoped summary of
+  posts made/approved/posted, new reviews, the rating trend (only with 3+ reviews on
+  each side) and reviews turned into posts. This month / Last month / All time use the
+  business timezone; only owner-confirmed `shared` posts count as posted. No new
+  integration or schema change; later additions are #323 (Google profile performance)
+  and #324 (a tracked link), and a monthly results email can reuse the same numbers.
 - **Legal and support pages:** one copy, on the `praiseloop.ca` website. The app links there from
   the landing/sign-in, plans and account pages and redirects its old `/privacy`, `/terms` and
   `/support` paths (#262, #292).
@@ -66,38 +72,36 @@ Take the first item that is not blocked. Each is one PR per issue (see CONTRIBUT
 
 **Showing owners results (decided 2026-11-30, see decisions.md):** owners see what PraiseLoop
 did and what came of it, from data we already have first, then Google, then our own link.
-Instagram and Facebook post stats need Meta approval and are not pursued.
+Instagram and Facebook post stats need Meta approval and are not pursued. The Results card
+(#322) is built; #323 and #324 below add to it.
 
-1. **#322 Results card** (in progress): on This Week, per business, this month / last month /
-   all time: posts made, approved and posted (owner-confirmed), new reviews and the rating
-   trend, reviews turned into posts. No new integration.
 
 **Getting posts out (decided 2026-11-29, see decisions.md):** owners post through the phone
 share sheet; PraiseLoop makes that quick and reminds them. Automatic posting comes first through
 Google Business Profile posts, which need no Meta approval. Meta approval is not being pursued for now.
 
-2. **#312 Google Business Profile posts:** part 1 done 2026-11-29: feasible. The v4 local
+1. **#312 Google Business Profile posts:** part 1 done 2026-11-29: feasible. The v4 local
    posts endpoint is live, the `business.manage` scope owners already grant covers it, and an
    offline client (`createLocalPost`, `getLocalPost`) is built. Unconfirmed: the caption length
    limit, the quota, and whether Google's profile photo rules apply to post images (see
    [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29)).
    **Next, part 2:** a "Post to Google" button on approved posts for paid plans, status shown
    on the card, then an owner-approved live test. The first automatic posting feature.
-3. **#323 Google profile performance:** feasibility first (Performance API, scope, quota,
+2. **#323 Google profile performance:** feasibility first (Performance API, scope, quota,
    delay), then daily views, calls, website clicks and direction requests on the Results card
    for paid plans with a connected profile.
-4. **#324 tracked PraiseLoop link:** a per-business link (small page or redirect) that counts
+3. **#324 tracked PraiseLoop link:** a per-business link (small page or redirect) that counts
    taps without cookies, for the Instagram bio and Facebook captions. Open questions in the issue.
-5. **Parked:** #234 direct Instagram/Facebook publishing (built and tested with fakes; the
+4. **Parked:** #234 direct Instagram/Facebook publishing (built and tested with fakes; the
    live test needs #263, which the owner is not pursuing for now) and #313 a Meta-approved
    posting service (only if pilot owners find the share-sheet paste step too much).
-6. **Parked until the web pilot is validated:** the native app's device checks and store
+5. **Parked until the web pilot is validated:** the native app's device checks and store
    release (#85, #86, #87, #89 device runs; #270), the phone password sign-in UI (#286, bearer
    route already exists), #95 store subscriptions, and every paid approval (#265 Apple, #266
    Google Play). The native code stays on `master` and keeps passing CI; don't add native-only
    features.
-7. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
-8. **#310 follow-up:** posting-day reminders are email-only. Web push is parked: the
+6. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
+7. **#310 follow-up:** posting-day reminders are email-only. Web push is parked: the
    service worker exists only for installability and does not handle push.
 
 ## Owner tasks (agents do not do these)

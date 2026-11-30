@@ -492,6 +492,41 @@ with Chromium installed (`CHROMIUM_PATH` defaults to /usr/bin/chromium). Uses sy
 sessions and fixtures only, with no external AI/social calls. Rollback requires
 stopping writes first; retain audit events, revision columns, and immutable media.
 
+## Results card (#322)
+
+The This Week page opens with a compact **Results** card for the current business,
+above the draft sections. It uses only data PraiseLoop already stores — no new
+integration and no invented metrics (nothing about time saved, reach or views).
+
+- **Period switch:** This month (default), Last month and All time (since the
+  business was created). Every count and month boundary uses the business's timezone;
+  Last month ends at the start of the current local month, and All time starts at the
+  business's `created_at`.
+- **Posts:** made (drafts created, duplicates excluded), approved (distinct drafts
+  with an append-only transition to `approved` in the period) and posted. "Posted"
+  counts only drafts the owner confirmed as `shared` (with `shared_at`) plus drafts
+  automatically published (`sent` claims with `sent_at`, for if that ever ships);
+  an archived or failed draft is never counted as posted, and each draft counts once.
+- **Reviews:** new reviews by `reviewed_at` (any source), and the average rating up
+  to the period end. The "from → to" trend appears only when there are at least three
+  reviews both before the period and by its end; otherwise only the current average
+  shows, and a business with no reviews shows none.
+- **Reviews turned into posts:** distinct reviews quoted by drafts posted in the
+  period. Deleted reviews (whose draft keeps its post) are not counted.
+- A business with nothing yet shows a plain "Your results will show up here once
+  you post" instead of zeros. All figures come from `GET /api/results?businessId=&period=`,
+  which is business-scoped and owner-checked like the other read routes; the counting
+  lives in `lib/services/results.ts`. The card is one short row on desktop and wraps
+  to two columns at phone width (360/390px). Google profile performance (#323) and a
+  tracked link (#324) are later additions; a monthly email can reuse these numbers.
+
+Tests: `scripts/test-results.ts` covers period boundaries (including DST), each
+status once, archived/failed claims and shares, deleted rows, another owner's
+business, empty businesses and rating trends; `scripts/test-results-browser.ts`
+checks the rendered card, the period switch and phone layout, and the dev seed test
+asserts demo businesses have non-empty results. Rollback: remove the card, route,
+service and tests; no schema or integration change is involved.
+
 ## Posting from the web approval queue (#274)
 
 An approved draft on the web approval queue can be posted from a browser without
