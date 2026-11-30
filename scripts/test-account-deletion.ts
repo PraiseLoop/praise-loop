@@ -107,6 +107,11 @@ async function seedOwner(client: PoolClient, owner: string, label: string, withD
     "INSERT INTO google_connections(business_id,owner_id,location_name) VALUES($1,$2,'accounts/1/locations/2')",
     [business, owner]
   );
+  // Performance metrics (#323) have no owner_id: they must cascade with the business.
+  await client.query(
+    "INSERT INTO google_daily_metrics(business_id,day,metric,value) VALUES($1,'2026-11-01','views',7)",
+    [business]
+  );
   // Google connect (#46): the OAuth state and pending location grant must not
   // outlive the owner or the business they were created for.
   await client.query(
@@ -279,7 +284,7 @@ async function main() {
       for (const table of [
         "auth_accounts", "auth_sessions", "owner_usage", "owner_plans",
         "owner_plan_events", "owner_subscriptions", "billing_events",
-        "device_push_tokens", "sign_in_alerts", "businesses", "google_connections",
+        "device_push_tokens", "sign_in_alerts", "businesses", "google_connections", "google_daily_metrics",
         "google_oauth_states", "google_pending_grants",
         "apify_review_places", "apify_review_runs",
         "reviews", "draft_posts", "generation_periods", "generation_jobs",

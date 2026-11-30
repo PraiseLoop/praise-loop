@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { databaseFixture } from "./db-fixture";
 import { sessionHash } from "../lib/auth-adapter";
+import { setOwnerPlan } from "../lib/services/entitlements";
 import { resultsFor } from "../lib/services/results";
 
 // Fixed instants: Toronto is EST (UTC-5) on 2026-11-15, but DST only ends at 02:00
@@ -10,9 +11,17 @@ import { resultsFor } from "../lib/services/results";
 const NOW = new Date("2026-11-15T12:00:00Z");
 const THIS_MONTH_START = "2026-11-01T04:00:00Z";
 const ZERO = { made: 0, approved: 0, posted: 0, turnedIntoPosts: 0 };
+const GOOGLE_ENV = {
+  GOOGLE_PERFORMANCE_SYNC: "1",
+  GOOGLE_REVIEW_SYNC: "1",
+  GOOGLE_CLIENT_ID: "synthetic-google-client",
+  GOOGLE_CLIENT_SECRET: "synthetic-google-secret",
+  NEXTAUTH_URL: "http://localhost"
+};
 
 async function main() {
   process.env.NEXTAUTH_URL = "http://localhost";
+  Object.assign(process.env, GOOGLE_ENV);
   await databaseFixture(async c => {
     await c.query("INSERT INTO auth_users(id,email) VALUES('results-owner','results@example.invalid'),('other-owner','other@example.invalid')");
     await c.query("INSERT INTO auth_sessions VALUES($1,'results-owner',now()+interval '1 hour')", [sessionHash("results-session")]);
@@ -26,6 +35,24 @@ async function main() {
     const young = await insertBusiness("Synthetic new café", "America/Toronto", "2026-11-10T00:00:00Z");
     const empty = await insertBusiness("Synthetic empty café", "America/Toronto", "2026-11-01T00:00:00Z");
     const foreign = Number((await c.query("INSERT INTO businesses(name,timezone,owner_id) VALUES('Synthetic other owner','UTC','other-owner') RETURNING id")).rows[0].id);
+
+    // Google's own numbers (#323): stored per calendar day, only shown for a paid
+    // owner with an active connection. The service is called with an explicit env
+    // here; the route below reads process.env, set at the start of this suite.
+    await setOwnerPlan("results-owner", "pro", { reason: "Synthetic results plan" });
+    const connectGoogle = (business: number, owner: string) =>
+      c.query("INSERT INTO google_connections(business_id,owner_id,location_name,encrypted_refresh_token,status) VALUES($1,$2,'accounts/1/locations/1','synthetic-token','active')", [business, owner]);
+    const metric = (business: number, day: string, name: string, value: number) =>
+      c.query("INSERT INTO google_daily_metrics(business_id,day,metric,value) VALUES($1,$2,$3,$4)", [business, day, name, value]);
+    await connectGoogle(a, "results-owner");
+    await metric(a, "2026-11-01", "views", 10);
+    await metric(a, "2026-11-14", "views", 20);
+    await metric(a, "2026-11-15", "views", 5); // today's local day is still in this month
+    await metric(a, "2026-11-02", "calls", 7);
+    await metric(a, "2026-10-31", "calls", 3); // last month
+    await metric(a, "2026-11-05", "websiteClicks", 11);
+    await metric(a, "2026-10-15", "directions", 4); // all time only
+    await metric(a, "2025-12-01", "directions", 100); // before the business existed: counts in all time (Google history), never in a month
 
     const review = async (business: number, id: string, rating: number, at: string) =>
       Number((await c.query("INSERT INTO reviews(business_id,source,source_review_id,rating,text,reviewed_at) VALUES($1,'manual',$2,$3,'Synthetic review text',$4) RETURNING id", [business, id, rating, at])).rows[0].id);
@@ -45,6 +72,7 @@ async function main() {
       assert.equal(none.reviews.startingAverage, null);
       assert.equal(none.reviews.trend, false);
       assert.equal(none.empty, true);
+      assert.equal(none.google, null, "no Google connection means no Google row");
     }
 
     // Boundary minutes in the business timezone (not UTC), and the exclusive end.
@@ -118,6 +146,31 @@ async function main() {
     assert.equal(allTime.posts.posted, thisMonth.posts.posted + lastMonth.posts.posted);
     assert.equal(allTime.reviews.new, 14);
 
+    // Google's own numbers are summed from stored calendar days in the business
+    // timezone; the exclusive end is a future day that must not count.
+    assert.deepEqual((await resultsFor(a, "this_month", NOW, GOOGLE_ENV)).google,
+      { views: 35, calls: 7, websiteClicks: 11, directions: 0, lastDay: "2026-11-15" });
+    assert.deepEqual((await resultsFor(a, "last_month", NOW, GOOGLE_ENV)).google,
+      { views: 0, calls: 3, websiteClicks: 0, directions: 4, lastDay: "2026-10-31" });
+    // All time is Google's stored history, including the 90-day backfill from before the business joined.
+    assert.deepEqual((await resultsFor(a, "all_time", NOW, GOOGLE_ENV)).google,
+      { views: 35, calls: 10, websiteClicks: 11, directions: 104, lastDay: "2026-11-15" });
+    assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_PERFORMANCE_SYNC: undefined })).google, null, "separate switch off");
+    assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_REVIEW_SYNC: undefined })).google, null, "review flag off too");
+    assert.equal((await resultsFor(tokyo, "this_month", NOW, GOOGLE_ENV)).google, null, "no active connection");
+    await connectGoogle(ratingFull, "results-owner");
+    assert.equal((await resultsFor(ratingFull, "this_month", NOW, GOOGLE_ENV)).google, null, "no stored days");
+    await connectGoogle(foreign, "other-owner");
+    await metric(foreign, "2026-11-05", "views", 9);
+    assert.equal((await resultsFor(foreign, "this_month", NOW, GOOGLE_ENV)).google, null, "free plan");
+    await setOwnerPlan("other-owner", "pro", {
+      expiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000), reason: "Synthetic lapsed plan"
+    });
+    assert.equal((await resultsFor(foreign, "this_month", NOW, GOOGLE_ENV)).google, null, "lapsed plan");
+    await setOwnerPlan("other-owner", "pro", { reason: "Synthetic renewal" });
+    assert.deepEqual((await resultsFor(foreign, "this_month", NOW, GOOGLE_ENV)).google,
+      { views: 9, calls: 0, websiteClicks: 0, directions: 0, lastDay: "2026-11-05" });
+
     // A Tokyo business counts the same instants in different months.
     const tokyoReview = await review(tokyo, "synthetic-tokyo-1", 5, "2026-10-31T15:00:00Z"); // Nov 1, 00:00 JST
     await draft(tokyo, tokyoReview, "2026-10-31T16:00:00Z", "draft"); // Nov 1, 01:00 JST
@@ -127,6 +180,11 @@ async function main() {
     assert.equal(tokyoThis.reviews.new, 1);
     assert.deepEqual(tokyoLast.posts, ZERO);
     assert.equal(tokyoLast.reviews.new, 0);
+    await connectGoogle(tokyo, "results-owner");
+    await metric(tokyo, "2026-11-01", "views", 12); // a Google day is already a local calendar date
+    assert.deepEqual((await resultsFor(tokyo, "this_month", NOW, GOOGLE_ENV)).google,
+      { views: 12, calls: 0, websiteClicks: 0, directions: 0, lastDay: "2026-11-01" });
+    assert.equal((await resultsFor(tokyo, "last_month", NOW, GOOGLE_ENV)).google, null, "Google days use the business timezone too");
 
     // All time begins at business creation, not before it.
     const youngReview = await review(young, "synthetic-young-1", 5, "2026-11-09T12:00:00Z");
@@ -179,6 +237,7 @@ async function main() {
     const body = await own.json();
     assert.equal(body.period, "last_month");
     assert.deepEqual(body.posts, lastMonth.posts, "the route returns the service's numbers");
+    assert.deepEqual(body.google, lastMonth.google, "the route returns the Google block too");
     await assert.rejects(resultsFor(999999, "this_month", NOW), /Business not found/);
     await assert.rejects(resultsFor(a, "bogus" as "this_month", NOW), /Invalid results period/);
   });

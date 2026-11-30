@@ -4,7 +4,7 @@
 who are about to change it. It summarises and links; the detailed, authoritative text lives in the
 other docs. When you change behaviour, update the detailed doc and the matching line here.
 
-Last reviewed: 2026-11-30 (Results card on This Week with posts, reviews and the period switch from our own data, #322; Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
+Last reviewed: 2026-11-30 (Google Business Profile performance metrics stored by the worker and shown as an "On Google" row on the Results card, built behind `GOOGLE_PERFORMANCE_SYNC`, #323 part 2; Results card on This Week with posts, reviews and the period switch from our own data, #322; Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
 
 | Doc | What it is the source of truth for |
 | --- | --- |
@@ -110,7 +110,7 @@ re-queues generation. Scheduling fails closed. Nothing auto-posts.
 | Generation | `generation_periods`, `generation_jobs`, `posting_slot_claims` |
 | Plans and usage | `owner_plans`, `owner_plan_events`, `owner_subscriptions`, `billing_events`, `owner_usage` |
 | Notifications | `device_push_tokens`, `push_deliveries`, `weekly_email_deliveries`, `posting_reminders` |
-| Integrations (stubbed/live) | `google_connections` (+ `google_oauth_states`, `google_pending_grants` for #46 connect), `apify_review_places`, `apify_review_runs` |
+| Integrations (stubbed/live) | `google_connections` (+ `google_oauth_states`, `google_pending_grants` for #46 connect), `google_daily_metrics` (#323 performance metrics), `apify_review_places`, `apify_review_runs` |
 
 Rules: migrations are additive and data-preserving; parallel PRs collide on the number, so renumber
 the later one when rebasing (renumbering an applied file is safe: the runner matches the name after
@@ -240,6 +240,7 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 | Google native, Apple, Microsoft | phone sign-in; Apple and Microsoft also on web | built, tested with local keys only, never run live |
 | Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client and the owner-approved live connect/publish test **not built/run**; app review and business verification are owner tasks |
 | Google Business Profile | review sync (#46) | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1`; live REST client, owner connect/location picker/status UI and worker schedule built; paid plans only |
+| Google Business Profile | performance metrics on the Results card (#323) | storage, worker tick and offline client built behind `GOOGLE_PERFORMANCE_SYNC=1` (also needs `GOOGLE_REVIEW_SYNC=1`); owner must enable the Performance API and approve a live test |
 | Google Business Profile posts | local posts (#312) | feasibility done 2026-11-29: v4 endpoint live, `business.manage` covers it; offline create/get client only, no UI, route, worker or live post; see [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29) |
 | Apify | owner's own Google reviews, removable stopgap (#232) | client proven with one live run; full flow tested with the fake adapter only; hidden without `APIFY_TOKEN`; Google can block scraping at any time |
 
@@ -277,7 +278,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Invite-only sign-up (pilot gate) | shipped; production sets `SIGNUP_MODE=invite` | #195 |
 | Phone queue, detail, share sheet, Save to Photos, new version | shipped; device runs pending | #86, #87 |
 | Web share sheet and desktop save+copy with Meta/instagram links | shipped; desktop device check pending | #274, #311 |
-| Results card (posts and reviews over time) | shipped; our own data only, no integration | #322 |
+| Results card (posts and reviews over time) | shipped; "On Google" profile numbers added behind `GOOGLE_PERFORMANCE_SYNC`, live test pending | #322, #323 |
 | Demo owner picker, dev seeder | shipped | #129, #154 |
 | Brand voice from a website (Pro) | shipped | #97 |
 | Microsoft sign-in | shipped; never run live | #158 |

@@ -7,6 +7,7 @@ import { generationQueue, generationTick } from "../lib/services/generationQueue
 import { postingMode, postingTick } from "../lib/services/postingWorker";
 import { googleReviewSyncEnabled } from "../lib/integrations/googleReviews";
 import { googleSyncTick } from "../lib/services/googleSync";
+import { googlePerformanceEnabled, googlePerformanceTick } from "../lib/services/googlePerformance";
 const { queue,worker } = generationQueue();
 let active: Promise<void> | undefined, stopped = false;
 // A tick is quiet (debug) when nothing happened and an info line when something did. A failure is
@@ -21,6 +22,7 @@ function tick() {
     .then(() => step("email", () => emailTick()))
     .then(() => step("reminder", () => reminderTick()))
     .then(() => step("google_sync", () => googleSyncTick()))
+    .then(() => step("google_metrics", () => googlePerformanceTick()))
     .finally(() => { active = undefined; });
 }
 const configured = Number(process.env.DRAFT_PIPELINE_INTERVAL_MS ?? 60000);
@@ -31,6 +33,7 @@ log.info("worker_started", {
   logLevel: logLevel(), appEnv: process.env.APP_ENV || "prod", intervalMs: interval,
   postingMode: postingMode(),
   googleReviewSync: googleReviewSyncEnabled(),
+  googlePerformance: googlePerformanceEnabled(),
   metaConfigured: !!(process.env.META_APP_ID && process.env.META_APP_SECRET && process.env.CREDENTIAL_ENCRYPTION_KEY),
   mediaBaseIsHttps: (process.env.NEXTAUTH_URL ?? "").startsWith("https://"),
   mailTransport: process.env.EMAIL_TRANSPORT || "default"
