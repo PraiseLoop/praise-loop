@@ -508,7 +508,9 @@ runs as its own stack and reaches the app over a shared Docker network.
 - **Automatic dev deploys:** CI's `deploy-dev` job calls the dev stack's Dockhand webhook after
   every push to `master`, once the `images` job has published the new `latest`. Do not add the
   Dockhand URL as a GitHub repository webhook instead: GitHub fires that on push, before the
-  images exist, so Dockhand would redeploy the previous build. The job signs a GitHub-style push
+  images exist, so Dockhand would redeploy the previous build. Dockhand only answers once the
+  redeploy is done (image pull and restart, often more than a minute), so the job waits up to 10
+  minutes for the reply. The job signs a GitHub-style push
   payload (`X-Hub-Signature-256`, HMAC-SHA256) with the repository secrets
   `DOCKHAND_WEBHOOK_URL` and `DOCKHAND_WEBHOOK_SECRET`; the secret must match the one set on the
   stack's webhook in Dockhand. Without those secrets the job skips with a notice. A non-2xx

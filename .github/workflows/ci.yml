@@ -117,6 +117,7 @@ jobs:
     needs: images
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: deploy-dev
       cancel-in-progress: false
@@ -137,7 +138,9 @@ jobs:
             --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             '{ref: $ref, after: $after, repository: {full_name: $repo, html_url: $url, clone_url: ($url + ".git")}}')
           signature=$(printf '%s' "$payload" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.*= //')
-          status=$(curl -sS -o response.txt -w '%{http_code}' --max-time 60 -X POST "$WEBHOOK_URL" \
+          # Dockhand answers only after it has pulled the images and restarted the stack,
+          # which takes well over a minute, so allow up to 10 minutes before calling it a failure.
+          status=$(curl -sS -o response.txt -w '%{http_code}' --max-time 600 -X POST "$WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             -H "X-GitHub-Event: push" \
             -H "X-GitHub-Delivery: $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
