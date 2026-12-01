@@ -190,9 +190,11 @@ async function seedBusiness(seed: BusinessSeed, owner: string, plan: Plan) {
     throw new Error(`Seed CSV ${seed.csv} did not import cleanly: ${JSON.stringify(summary)}`);
   }
 
-  // Results card (#322): give every demo business a review in this month and one in
-  // last month. Dates are month boundaries, not `now()`, so re-seeding produces the
-  // same snapshot; the reviews keep their source ids and identity keys.
+  // Results page (#322/#330): give every demo business a review in this month and
+  // one in last month. Dates are month boundaries, not `now()`, so re-seeding
+  // produces the same snapshot; the reviews keep their source ids and identity
+  // keys. Shared and archived drafts above supply the Past view. No Google
+  // connection or metrics are seeded: the chart appears after a real connect.
   await query(
     `WITH recent AS (
        SELECT id, row_number() OVER (ORDER BY id) AS rn FROM reviews WHERE business_id = $1

@@ -18,7 +18,8 @@ function main() {
   assert.equal(PROFILE_NAME_MAX, 80);
 
   // Connections, plan and usage under the profile, then edit name, then sign out.
-  assert.deepEqual(PROFILE_MENU_ITEMS.map(item => item.id), ["connections", "plan", "edit-name", "sign-out"]);
+  assert.deepEqual(PROFILE_MENU_ITEMS.map(item => item.id), ["brand", "connections", "plan", "edit-name", "sign-out"]);
+  assert.equal(PROFILE_MENU_ITEMS.find(item => item.id === "brand")?.href, "/brand", "Brand is reachable from the phone profile menu");
   assert.equal(PROFILE_MENU_ITEMS.find(item => item.id === "connections")?.href, "/connections");
   assert.equal(PROFILE_MENU_ITEMS.find(item => item.id === "plan")?.href, "/account");
   assert.equal(PROFILE_MENU_ITEMS.find(item => item.id === "sign-out")?.href, undefined);

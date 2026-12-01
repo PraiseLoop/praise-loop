@@ -23,6 +23,7 @@ async function main(){
       try{
         const context=await browser.newContext({timezoneId:"America/Los_Angeles"});await context.addCookies([{name:"next-auth.session-token",value:"slots-browser-session",url:base}]);
         const page=await context.newPage();await page.goto(`${base}/schedule`);await page.getByRole("combobox",{name:"Business"}).selectOption(String(bid));
+        assert.equal(await page.getByRole("tab",{name:"Upcoming"}).getAttribute("aria-selected"),"true","posting slots live in Upcoming");
         await page.getByLabel("Tue local time").fill("11:15");
         const save=page.waitForResponse(r=>r.url().endsWith("/api/posting-slots")&&r.request().method()==="PATCH");await page.getByRole("button",{name:"Save posting schedule"}).click();assert.equal((await save).status(),200);
         await page.getByText(/Posting times saved/).waitFor();
