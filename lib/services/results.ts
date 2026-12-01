@@ -8,8 +8,19 @@ export type { ResultsPeriod } from "../resultsPeriods";
 
 type Env = Record<string, string | undefined>;
 
+export type GoogleDay = {
+  /** Calendar day in the business's timezone, YYYY-MM-DD. */
+  day: string;
+  views: number;
+  calls: number;
+  websiteClicks: number;
+  directions: number;
+};
+
 export type Results = {
   period: ResultsPeriod;
+  /** Local calendar days on which a post went out in this period (owner-reported shares or sent claims). */
+  postedDays: string[];
   posts: {
     /** Drafts created in the period, excluding duplicates. */
     made: number;
@@ -36,11 +47,14 @@ export type Results = {
     directions: number;
     /** Latest day included in the sums, `YYYY-MM-DD` in the business's calendar. */
     lastDay: string;
+    /** One row per stored day, oldest first; the chart reads this, never an invented value. */
+    daily: GoogleDay[];
   } | null;
   empty: boolean;
 };
 
 type ResultRow = {
+  posted_days: string[];
   made: number;
   approved: number;
   posted: number;
@@ -62,6 +76,46 @@ type GoogleRow = {
   last_day: string | null;
 };
 
+// The same business-local calendar bounds are used for the totals and the daily
+// series, so a switch between them cannot change which days are included.
+const GOOGLE_BOUNDS = `
+   WITH bounds AS (
+     SELECT b.timezone,
+       CASE
+         WHEN $2 = 'all_time' THEN NULL::date -- Google's history, incl. the 90-day backfill before the business joined
+         WHEN $2 = 'last_month' THEN (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) - interval '1 month')::date
+         ELSE date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone))::date
+       END AS from_day,
+       CASE
+         WHEN $2 = 'all_time' THEN NULL::date
+         WHEN $2 = 'last_month' THEN date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone))::date
+         ELSE (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) + interval '1 month')::date
+       END AS to_day
+     FROM businesses b WHERE b.id = $1
+   )`;
+
+type GoogleDayRow = { day: string; views: number; calls: number; website_clicks: number; directions: number };
+
+async function googleDailyFor(businessId: number, period: ResultsPeriod, now: Date): Promise<GoogleDay[]> {
+  const { rows } = await query<GoogleDayRow>(
+    `${GOOGLE_BOUNDS}
+     SELECT to_char(m.day, 'YYYY-MM-DD') AS day,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='views'), 0)::int AS views,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='calls'), 0)::int AS calls,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='websiteClicks'), 0)::int AS website_clicks,
+       coalesce(sum(m.value) FILTER (WHERE m.metric='directions'), 0)::int AS directions
+     FROM google_daily_metrics m CROSS JOIN bounds b
+     WHERE m.business_id=$1
+       AND (b.from_day IS NULL OR m.day >= b.from_day) AND (b.to_day IS NULL OR m.day < b.to_day)
+     GROUP BY m.day ORDER BY m.day`,
+    [businessId, period, now.toISOString()]
+  );
+  return rows.map(row => ({
+    day: row.day, views: row.views, calls: row.calls,
+    websiteClicks: row.website_clicks, directions: row.directions
+  }));
+}
+
 /**
  * Google's profile-level numbers live in their own table and are only shown when the
  * switch is on, the owner still has the paid entitlement and a live connection, and
@@ -71,20 +125,7 @@ type GoogleRow = {
 async function googleResultsFor(businessId: number, period: ResultsPeriod, now: Date, env: Env): Promise<Results["google"]> {
   if (!googlePerformanceEnabled(env)) return null;
   const row = (await query<GoogleRow>(
-    `WITH bounds AS (
-       SELECT b.timezone,
-         CASE
-           WHEN $2 = 'all_time' THEN NULL::date -- Google's history, incl. the 90-day backfill before the business joined
-           WHEN $2 = 'last_month' THEN (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) - interval '1 month')::date
-           ELSE date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone))::date
-         END AS from_day,
-         CASE
-           WHEN $2 = 'all_time' THEN NULL::date
-           WHEN $2 = 'last_month' THEN date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone))::date
-           ELSE (date_trunc('month', ($3::timestamptz AT TIME ZONE b.timezone)) + interval '1 month')::date
-         END AS to_day
-       FROM businesses b WHERE b.id = $1
-     )
+    `${GOOGLE_BOUNDS}
      SELECT c.owner_id, count(m.day)::int AS row_count,
        coalesce(sum(m.value) FILTER (WHERE m.metric='views'), 0)::int AS views,
        coalesce(sum(m.value) FILTER (WHERE m.metric='calls'), 0)::int AS calls,
@@ -102,7 +143,8 @@ async function googleResultsFor(businessId: number, period: ResultsPeriod, now: 
   if (!(await entitlementsFor(row.owner_id)).limits.reviewSync) return null;
   return {
     views: row.views, calls: row.calls, websiteClicks: row.website_clicks,
-    directions: row.directions, lastDay: row.last_day
+    directions: row.directions, lastDay: row.last_day,
+    daily: await googleDailyFor(businessId, period, now)
   };
 }
 
@@ -142,6 +184,24 @@ export async function resultsFor(businessId: number, period: ResultsPeriod, now:
          AND ((d.shared_at >= b.from_at AND d.shared_at < b.to_at)
            OR (c.state = 'sent' AND c.sent_at >= b.from_at AND c.sent_at < b.to_at))
      ),
+     -- Owner-reported shares and sent claims, as local calendar days. The chart
+     -- marks these days; a duplicate claim or an archived/failed post adds none.
+     posted_days AS (
+       SELECT day FROM (
+         SELECT to_char((d.shared_at AT TIME ZONE b.timezone)::date, 'YYYY-MM-DD') AS day
+         FROM draft_posts d CROSS JOIN bounds b
+         WHERE d.business_id = $1 AND d.duplicate_of IS NULL
+           AND d.status NOT IN ('archived', 'failed')
+           AND d.shared_at >= b.from_at AND d.shared_at < b.to_at
+         UNION
+         SELECT to_char((s.sent_at AT TIME ZONE b.timezone)::date, 'YYYY-MM-DD') AS day
+         FROM posting_slot_claims s
+         JOIN draft_posts d ON d.id = s.draft_id AND d.business_id = $1
+           AND d.duplicate_of IS NULL AND d.status NOT IN ('archived', 'failed')
+         CROSS JOIN bounds b
+         WHERE s.state = 'sent' AND s.sent_at >= b.from_at AND s.sent_at < b.to_at
+       ) days WHERE day IS NOT NULL
+     ),
      ratings AS (
        SELECT
          count(*) FILTER (WHERE r.reviewed_at < b.from_at)::int AS prior_count,
@@ -151,6 +211,7 @@ export async function resultsFor(businessId: number, period: ResultsPeriod, now:
        FROM reviews r CROSS JOIN bounds b WHERE r.business_id = $1
      )
      SELECT
+       (SELECT coalesce(json_agg(day ORDER BY day), '[]'::json) FROM posted_days) AS posted_days,
        (SELECT count(*)::int FROM draft_posts d CROSS JOIN bounds b
           WHERE d.business_id = $1 AND d.duplicate_of IS NULL
             AND d.created_at >= b.from_at AND d.created_at < b.to_at) AS made,
@@ -171,6 +232,7 @@ export async function resultsFor(businessId: number, period: ResultsPeriod, now:
   const row = rows[0];
   return {
     period,
+    postedDays: row.posted_days ?? [],
     posts: {
       made: row.made,
       approved: row.approved,
