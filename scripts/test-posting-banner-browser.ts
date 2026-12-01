@@ -41,7 +41,10 @@ async function main() {
         await page.getByText(/saves the image and copies the caption/).waitFor();
         assert.equal(await page.getByText(/switched off/i).count(), 0);
         assert.equal(await page.locator(".pl-banner a").count(), 0);
+        await page.getByTestId("results-line").waitFor();
+        assert.equal(await page.getByRole("region", { name: "Results" }).count(), 0, "the Results card is on its own page (#330)");
         await page.goto(`${base}/schedule`);
+        assert.equal(await page.getByRole("tab", { name: "Upcoming" }).getAttribute("aria-selected"), "true");
         await page.getByText("Automatic posting isn’t available yet.").waitFor();
         assert.equal(await page.getByText(/coming soon/i).count(), 0, "the old placeholder is gone");
         assert.deepEqual(errors, []);

@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "../apiFetch";
 import { useBusiness } from "../AppShell";
 import { RESULTS_PERIODS, RESULTS_PERIOD_LABELS, type ResultsPeriod } from "../../lib/resultsPeriods";
-import type { Results } from "../../lib/services/results";
+import type { GoogleDay, Results } from "../../lib/services/results";
 
 type Loaded = { businessId: number | string; results: Results };
+type MetricId = "views" | "websiteClicks" | "directions" | "calls";
+
+const GOOGLE_METRICS: { id: MetricId; label: string; testId: string }[] = [
+  { id: "views", label: "Profile views", testId: "results-google-views" },
+  { id: "websiteClicks", label: "Website clicks", testId: "results-google-website-clicks" },
+  { id: "directions", label: "Directions", testId: "results-google-directions" },
+  { id: "calls", label: "Calls", testId: "results-google-calls" }
+];
 
 function Stat({ label, value, testId }: { label: string; value: number; testId: string }) {
   return (
@@ -23,12 +32,46 @@ function shortDay(day: string) {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-// Own data only: no integration, no invented metrics. This sits above the This
-// Week sections and stays short enough not to push the posts down on a phone.
+// One daily chart, driven by the selected metric tab (#330). Every bar comes
+// from a stored Google day; the marigold dots come from our own posted days.
+function DailyChart({ days, postedDays, metric, label, total, periodLabel }: {
+  days: GoogleDay[];
+  postedDays: string[];
+  metric: MetricId;
+  label: string;
+  total: number;
+  periodLabel: string;
+}) {
+  if (!days.length) return null;
+  const max = Math.max(1, ...days.map(day => day[metric]));
+  const posted = new Set(postedDays);
+  const first = days[0].day, last = days[days.length - 1].day;
+  const description = `${label} by day: ${total.toLocaleString()} ${label.toLowerCase()} in ${periodLabel}, across ${days.length} days from ${shortDay(first)} to ${shortDay(last)}. Days you posted are marked with a dot.`;
+
+  return (
+    <div className="pl-chart-wrap">
+      <div className="pl-chart" role="img" aria-label={description} data-testid="results-chart">
+        {days.map(day => (
+          <div key={day.day} className="pl-chart-day" title={`${shortDay(day.day)}: ${day[metric].toLocaleString()}${posted.has(day.day) ? " · posted" : ""}`}>
+            <span className="pl-chart-bar" style={{ height: `${Math.max(2, (day[metric] / max) * 100)}%` }} />
+            {posted.has(day.day) ? <span className="pl-chart-post" data-testid="results-posted-day" data-day={day.day} aria-hidden="true" /> : null}
+          </div>
+        ))}
+      </div>
+      <div className="pl-chart-axis pl-small pl-muted"><span>{shortDay(first)}</span><span>{shortDay(last)}</span></div>
+      <p className="pl-chart-legend pl-small pl-muted"><span className="pl-chart-post" aria-hidden="true" />Days you posted</p>
+    </div>
+  );
+}
+
+// Own numbers and Google's own numbers live on their own Results page now (#330).
+// Free plans and owners without a Google connection keep the same behaviour: our
+// numbers, plus an invitation, never a fake connection or invented data.
 export default function ResultsCard() {
   const { business } = useBusiness();
   const businessId = business?.id;
   const [period, setPeriod] = useState<ResultsPeriod>("this_month");
+  const [metric, setMetric] = useState<MetricId>("views");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
@@ -42,7 +85,7 @@ export default function ResultsCard() {
         const results = (await response.json()) as Results;
         if (active) setLoaded({ businessId, results });
       } catch {
-        // The card is a read-only summary; a failed request leaves it out.
+        // Read-only page: a failed request leaves the numbers out.
       }
     })();
     return () => { active = false; };
@@ -51,8 +94,10 @@ export default function ResultsCard() {
   // Never show numbers from an earlier business or period while the new one loads.
   if (!loaded || String(loaded.businessId) !== String(businessId) || loaded.results.period !== period) return null;
   const { results } = loaded;
-  const { posts, reviews } = results;
+  const { posts, reviews, google } = results;
   const rating = reviews.average === null ? null : `${reviews.trend && reviews.startingAverage !== null ? `${reviews.startingAverage.toFixed(1)} → ` : ""}${reviews.average.toFixed(1)}`;
+  const selected = GOOGLE_METRICS.find(item => item.id === metric)!;
+  const total = google ? google[metric] : 0;
 
   return (
     <section className="pl-panel pl-results" aria-labelledby="results-h">
@@ -85,20 +130,33 @@ export default function ResultsCard() {
           </p>
         </>
       )}
-      {results.google ? (
+      {google ? (
         <div className="pl-results-google" data-testid="results-google">
           <h3 className="pl-small pl-muted">On Google</h3>
-          <dl className="pl-results-grid pl-results-google-grid">
-            <Stat label="Views" value={results.google.views} testId="results-google-views" />
-            <Stat label="Calls" value={results.google.calls} testId="results-google-calls" />
-            <Stat label="Website clicks" value={results.google.websiteClicks} testId="results-google-website-clicks" />
-            <Stat label="Directions" value={results.google.directions} testId="results-google-directions" />
-          </dl>
+          <div className="pl-results-metrics" role="tablist" aria-label="Google metrics">
+            {GOOGLE_METRICS.map(item => (
+              <button key={item.id} id={`results-metric-${item.id}`} type="button" role="tab"
+                aria-selected={metric === item.id} aria-controls="results-google-panel"
+                className={`pl-btn pl-results-metric${metric === item.id ? " pl-results-metric-active" : ""}`}
+                onClick={() => setMetric(item.id)}>
+                <span>{item.label}</span>
+                <strong data-testid={item.testId}>{google[item.id].toLocaleString()}</strong>
+              </button>
+            ))}
+          </div>
+          <div id="results-google-panel" role="tabpanel" aria-labelledby={`results-metric-${metric}`}>
+            <DailyChart days={google.daily} postedDays={results.postedDays} metric={metric} label={selected.label}
+              total={total} periodLabel={RESULTS_PERIOD_LABELS[period]} />
+          </div>
           <p className="pl-small pl-muted" data-testid="results-google-note">
-            Google reports these a few days late <span style={{ whiteSpace: "nowrap" }}>(latest: {shortDay(results.google.lastDay)})</span>
+            Google reports these a day or two late <span style={{ whiteSpace: "nowrap" }}>(latest: {shortDay(google.lastDay)})</span>
           </p>
         </div>
-      ) : null}
+      ) : (
+        <p className="pl-results-invite pl-small pl-muted" data-testid="results-google-invite">
+          Want Google numbers? <Link href="/reviews">Connect your Google Business Profile</Link> on the Reviews page. Google numbers are a paid feature; your own numbers stay available on every plan.
+        </p>
+      )}
       {/* #312 part 2 may mark the first Google posting day here. Never phrase these
           profile-level numbers as caused by a post. */}
     </section>
