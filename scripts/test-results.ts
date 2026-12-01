@@ -184,6 +184,8 @@ async function main() {
       "2026-10-15", "2026-10-20", "2026-11-10", "2026-11-12", "2026-11-13", "2026-11-14"
     ]);
     assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_PERFORMANCE_SYNC: undefined })).google, null, "separate switch off");
+    assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_PERFORMANCE_SYNC: undefined })).googleOffered, false, "no Google invitation while the switch is off");
+    assert.equal((await resultsFor(a, "this_month", NOW, GOOGLE_ENV)).googleOffered, true, "invitation offered when the switch is on");
     assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_REVIEW_SYNC: undefined })).google, null, "review flag off too");
     assert.equal((await resultsFor(tokyo, "this_month", NOW, GOOGLE_ENV)).google, null, "no active connection");
     await connectGoogle(ratingFull, "results-owner");

@@ -152,11 +152,11 @@ export default function ResultsCard() {
             Google reports these a day or two late <span style={{ whiteSpace: "nowrap" }}>(latest: {shortDay(google.lastDay)})</span>
           </p>
         </div>
-      ) : (
+      ) : results.googleOffered ? (
         <p className="pl-results-invite pl-small pl-muted" data-testid="results-google-invite">
           Want Google numbers? <Link href="/reviews">Connect your Google Business Profile</Link> on the Reviews page. Google numbers are a paid feature; your own numbers stay available on every plan.
         </p>
-      )}
+      ) : null}
       {/* #312 part 2 may mark the first Google posting day here. Never phrase these
           profile-level numbers as caused by a post. */}
     </section>
