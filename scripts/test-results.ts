@@ -73,6 +73,7 @@ async function main() {
       assert.equal(none.reviews.trend, false);
       assert.equal(none.empty, true);
       assert.equal(none.google, null, "no Google connection means no Google row");
+      assert.deepEqual(none.postedDays, [], "no posts means no posting days");
     }
 
     // Boundary minutes in the business timezone (not UTC), and the exclusive end.
@@ -148,13 +149,40 @@ async function main() {
 
     // Google's own numbers are summed from stored calendar days in the business
     // timezone; the exclusive end is a future day that must not count.
-    assert.deepEqual((await resultsFor(a, "this_month", NOW, GOOGLE_ENV)).google,
-      { views: 35, calls: 7, websiteClicks: 11, directions: 0, lastDay: "2026-11-15" });
-    assert.deepEqual((await resultsFor(a, "last_month", NOW, GOOGLE_ENV)).google,
-      { views: 0, calls: 3, websiteClicks: 0, directions: 4, lastDay: "2026-10-31" });
+    const thisGoogle = await resultsFor(a, "this_month", NOW, GOOGLE_ENV);
+    assert.deepEqual(thisGoogle.google && { ...thisGoogle.google, daily: undefined },
+      { views: 35, calls: 7, websiteClicks: 11, directions: 0, lastDay: "2026-11-15", daily: undefined });
+    // The chart reads one row per stored day, with every metric present (zeros where
+    // Google has no value), never an interpolated or invented figure.
+    assert.deepEqual(thisGoogle.google?.daily, [
+      { day: "2026-11-01", views: 10, calls: 0, websiteClicks: 0, directions: 0 },
+      { day: "2026-11-02", views: 0, calls: 7, websiteClicks: 0, directions: 0 },
+      { day: "2026-11-05", views: 0, calls: 0, websiteClicks: 11, directions: 0 },
+      { day: "2026-11-14", views: 20, calls: 0, websiteClicks: 0, directions: 0 },
+      { day: "2026-11-15", views: 5, calls: 0, websiteClicks: 0, directions: 0 }
+    ]);
+    // Post-published days are local calendar days from shares and sent claims;
+    // archived/failed posts and unsent claims add none.
+    assert.deepEqual(thisGoogle.postedDays, ["2026-11-10", "2026-11-12", "2026-11-13", "2026-11-14"]);
+
+    const lastGoogle = await resultsFor(a, "last_month", NOW, GOOGLE_ENV);
+    assert.deepEqual(lastGoogle.google && { ...lastGoogle.google, daily: undefined },
+      { views: 0, calls: 3, websiteClicks: 0, directions: 4, lastDay: "2026-10-31", daily: undefined });
+    assert.deepEqual(lastGoogle.google?.daily, [
+      { day: "2026-10-15", views: 0, calls: 0, websiteClicks: 0, directions: 4 },
+      { day: "2026-10-31", views: 0, calls: 3, websiteClicks: 0, directions: 0 }
+    ]);
+    assert.deepEqual(lastGoogle.postedDays, ["2026-10-15", "2026-10-20"]);
+
     // All time is Google's stored history, including the 90-day backfill from before the business joined.
-    assert.deepEqual((await resultsFor(a, "all_time", NOW, GOOGLE_ENV)).google,
-      { views: 35, calls: 10, websiteClicks: 11, directions: 104, lastDay: "2026-11-15" });
+    const allGoogle = await resultsFor(a, "all_time", NOW, GOOGLE_ENV);
+    assert.deepEqual(allGoogle.google && { ...allGoogle.google, daily: undefined },
+      { views: 35, calls: 10, websiteClicks: 11, directions: 104, lastDay: "2026-11-15", daily: undefined });
+    assert.equal(allGoogle.google?.daily.length, 8);
+    assert.equal(allGoogle.google?.daily[0].day, "2025-12-01");
+    assert.deepEqual(allGoogle.postedDays, [
+      "2026-10-15", "2026-10-20", "2026-11-10", "2026-11-12", "2026-11-13", "2026-11-14"
+    ]);
     assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_PERFORMANCE_SYNC: undefined })).google, null, "separate switch off");
     assert.equal((await resultsFor(a, "this_month", NOW, { ...GOOGLE_ENV, GOOGLE_REVIEW_SYNC: undefined })).google, null, "review flag off too");
     assert.equal((await resultsFor(tokyo, "this_month", NOW, GOOGLE_ENV)).google, null, "no active connection");
@@ -168,8 +196,10 @@ async function main() {
     });
     assert.equal((await resultsFor(foreign, "this_month", NOW, GOOGLE_ENV)).google, null, "lapsed plan");
     await setOwnerPlan("other-owner", "pro", { reason: "Synthetic renewal" });
-    assert.deepEqual((await resultsFor(foreign, "this_month", NOW, GOOGLE_ENV)).google,
-      { views: 9, calls: 0, websiteClicks: 0, directions: 0, lastDay: "2026-11-05" });
+    const foreignGoogle = (await resultsFor(foreign, "this_month", NOW, GOOGLE_ENV)).google;
+    assert.deepEqual(foreignGoogle && { ...foreignGoogle, daily: undefined },
+      { views: 9, calls: 0, websiteClicks: 0, directions: 0, lastDay: "2026-11-05", daily: undefined });
+    assert.deepEqual(foreignGoogle?.daily, [{ day: "2026-11-05", views: 9, calls: 0, websiteClicks: 0, directions: 0 }]);
 
     // A Tokyo business counts the same instants in different months.
     const tokyoReview = await review(tokyo, "synthetic-tokyo-1", 5, "2026-10-31T15:00:00Z"); // Nov 1, 00:00 JST
@@ -183,7 +213,8 @@ async function main() {
     await connectGoogle(tokyo, "results-owner");
     await metric(tokyo, "2026-11-01", "views", 12); // a Google day is already a local calendar date
     assert.deepEqual((await resultsFor(tokyo, "this_month", NOW, GOOGLE_ENV)).google,
-      { views: 12, calls: 0, websiteClicks: 0, directions: 0, lastDay: "2026-11-01" });
+      { views: 12, calls: 0, websiteClicks: 0, directions: 0, lastDay: "2026-11-01",
+        daily: [{ day: "2026-11-01", views: 12, calls: 0, websiteClicks: 0, directions: 0 }] });
     assert.equal((await resultsFor(tokyo, "last_month", NOW, GOOGLE_ENV)).google, null, "Google days use the business timezone too");
 
     // All time begins at business creation, not before it.
@@ -236,8 +267,11 @@ async function main() {
     assert.equal(own.headers.get("cache-control"), "private, no-store");
     const body = await own.json();
     assert.equal(body.period, "last_month");
-    assert.deepEqual(body.posts, lastMonth.posts, "the route returns the service's numbers");
-    assert.deepEqual(body.google, lastMonth.google, "the route returns the Google block too");
+    // The route reads the real clock, not the fixed NOW used for the boundary tests.
+    const routeExpected = await resultsFor(a, "last_month");
+    assert.deepEqual(body.posts, routeExpected.posts, "the route returns the service's numbers");
+    assert.deepEqual(body.google, routeExpected.google, "the route returns the Google block and its daily series");
+    assert.deepEqual(body.postedDays, routeExpected.postedDays, "the route returns the post-published days too");
     await assert.rejects(resultsFor(999999, "this_month", NOW), /Business not found/);
     await assert.rejects(resultsFor(a, "bogus" as "this_month", NOW), /Invalid results period/);
   });
