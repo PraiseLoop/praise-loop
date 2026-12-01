@@ -216,6 +216,19 @@ ones. Finished results (posted, test mode, not posted) appear under "Recently se
 refreshes every 5 seconds because the worker moves posts along on its own. The rules live in
 `lib/posting/lineup.ts`; the status wording is shared with the Approval cards (`postingView`).
 
+### Upcoming / Past (#330)
+
+Schedule opens with a two-button **Upcoming / Past** switch (`role="tablist"`, 44px
+taps, Upcoming default). Upcoming keeps the posting banner, posting slots and the
+**Scheduled** posts that used to sit at the bottom of This Week. Past holds the
+**Posted** and **Skipped** posts, newest first, as compact rows with an image
+thumbnail, quote, date and status badge; a skipped row keeps the existing
+"Bring it back" action through `/api/drafts/status` with the post's current
+`version`, so no lifecycle rule changes. The view is linkable as `?view=past` and
+survives Back. There is no separate History tab. On phones Brand is reached from the
+profile menu rather than the four-tab bar. `scripts/test-schedule-past-browser.ts`
+walks the switch, the link, the restore action and the phone layout.
+
 ### How to roll back
 
 Set `POSTING_MODE=off` and redeploy; queued posts wait and are marked `missed` after 2 hours.
@@ -480,25 +493,31 @@ Migration 013 adds owner-reported `shared` (only from `approved`, with `shared_a
 and an `owner_shared` audit event). It is shown as "Shared by you", never as a
 verified publication, and is read-only; undo back to approved is a follow-up.
 Generated PNGs now use immutable content hashes; historical images remain compatible.
-The **This Week** page groups drafts into numbered sections in the order the owner
-works through them: Needs your OK (ready drafts, with **Approve all** in that section's
+The **This Week** page (/approval) now answers only "what needs me now" (#330). After
+the posting banner and one compact results line ("This month: N posted · N new
+reviews · N views on Google" with **See results →**, Google omitted when not
+connected), it groups the drafts that still need the owner into numbered sections in
+the order they act: Needs your OK (ready drafts, with **Approve all** in that section's
 header), Ready to post (approved, with the Post button), Needs attention (failed, with
-Try again), Being made, Scheduled (only when automatic posting has produced a
-scheduled post), Posted (owner-reported shared posts) and a collapsed Skipped list.
-Empty sections are hidden. Cards use a responsive one/two/three-column grid on
+Try again) and Being made. Empty sections are hidden. Scheduled posts moved to
+Schedule → Upcoming; Posted and Skipped moved to Schedule → Past; the full Results
+card moved to /results. Cards use a responsive one/two/three-column grid on
 phone/tablet/desktop with square images and 44px tap targets; the page title, empty
-states, plan notes and posting setup banner are unchanged.
+states and plan notes are unchanged.
 After building, run `TEST_BROWSER=1 TEST_DATABASE_URL=... npx ts-node scripts/test-approval-browser.ts`
 with Chromium installed (`CHROMIUM_PATH` defaults to /usr/bin/chromium). Uses synthetic
 sessions and fixtures only, with no external AI/social calls. Rollback requires
 stopping writes first; retain audit events, revision columns, and immutable media.
 
-## Results card (#322)
+## Results page (#322, #323, #330)
 
-The This Week page opens with a compact **Results** card for the current business,
-above the draft sections. Its own counts come from data PraiseLoop already stores —
-no invented metrics (nothing about time saved or impact). A second, clearly separate
-row shows Google's own numbers when the owner has connected a paid profile.
+The **Results** page (/results) holds the full Results card for the current business.
+This Week keeps only a one-line summary linking here. The own numbers come from data
+PraiseLoop already stores — no invented metrics (nothing about time saved or impact).
+Google's own numbers appear in their own section when the owner has connected a paid
+profile; otherwise the page keeps the own numbers and shows the existing invitation
+to connect Google on the Reviews page (a paid feature link on Free). No connection is
+faked in the demo seed.
 
 - **Period switch:** This month (default), Last month and All time (since the
   business was created). Every count and month boundary uses the business's timezone;
@@ -515,34 +534,40 @@ row shows Google's own numbers when the owner has connected a paid profile.
   shows, and a business with no reviews shows none.
 - **Reviews turned into posts:** distinct reviews quoted by drafts posted in the
   period. Deleted reviews (whose draft keeps its post) are not counted.
-- **On Google (#323):** a second row shows **Views**, **Calls**, **Website clicks**
-  and **Directions** over the same period, with the note "Google reports these a few
-  days late (latest: <date>)". These are profile-level numbers from Google's Business
-  Profile Performance API, stored per business and calendar day by the worker
-  (`google_daily_metrics`). They are never phrased as caused by a post; when Google
-  posting (#312 part 2) ships, the card may mark the first posting date alongside
-  them. The row is absent — not zeroed — when `GOOGLE_PERFORMANCE_SYNC` is off, the
-  owner is on Free or lapsed, there is no active Google connection, or no day has
-  been fetched yet. The switch needs `GOOGLE_REVIEW_SYNC` as well, because the
-  Performance API may have to be enabled in our Cloud project first.
+- **On Google (#323, #330):** one large **daily bar chart**, with four tab buttons
+  (Profile views, Website clicks, Directions, Calls) showing each metric's period
+  total. The selected tab (`role="tab"`/`aria-selected`) drives the chart; the chart
+  has a `role="img"` text alternative naming the metric, total, date span and the
+  posting dots. The API returns one stored row per day plus the days a post went out
+  (`postedDays`, from owner-reported `shared_at` or a `sent` claim); a small marigold
+  dot under a bar marks a day you posted, with a "Days you posted" legend. The note
+  reads "Google reports these a day or two late (latest: <date>)". These are
+  profile-level numbers from Google's Business Profile Performance API, stored per
+  business and calendar day by the worker (`google_daily_metrics`); they are never
+  phrased as caused by a post. The section is absent — not zeroed — when
+  `GOOGLE_PERFORMANCE_SYNC` is off, the owner is on Free or lapsed, there is no active
+  Google connection, or no day has been fetched yet. The switch needs
+  `GOOGLE_REVIEW_SYNC` as well, because the Performance API may have to be enabled in
+  our Cloud project first.
 - A business with nothing yet shows a plain "Your results will show up here once
-  you post" instead of zeros; the "On Google" row can still appear for a connected
+  you post" instead of zeros; the "On Google" chart can still appear for a connected
   business. All figures come from `GET /api/results?businessId=&period=`, which is
-  business-scoped and owner-checked like the other read routes; the counting lives
-  in `lib/services/results.ts`. The card is one short row on desktop, wraps its own
-  figures to two columns at phone width (360/390px), and keeps all four Google
-  figures on one compact row. A tracked link (#324) is a later addition; a monthly
-  email can reuse these numbers.
+  business-scoped and owner-checked like the other read routes; the counting and the
+  daily series live in `lib/services/results.ts`. The own figures are one row; the
+  metric tabs are four columns on desktop and two on a phone (360/390px), and the
+  chart scrolls horizontally only when a long history has more days than fit. A
+  tracked link (#324) is a later addition; a monthly email can reuse these numbers.
 
 Tests: `scripts/test-results.ts` covers period boundaries (including DST), each
 status once, archived/failed claims and shares, deleted rows, another owner's
-business, empty businesses, rating trends and the Google block (null cases, sums and
-month boundaries); `scripts/test-google-performance.ts` covers the worker claim,
-batch, backfill/overlap, upsert and revocation with an injected client;
-`scripts/test-results-browser.ts` checks the rendered card, the "On Google" row, the
-period switch and phone layout; the dev seed test asserts demo businesses have
-non-empty results. Rollback: remove the card's Google row, the worker step and the
-new table; the seeds deliberately contain no Google connection or metrics.
+business, empty businesses, rating trends, the Google block (null cases, sums and
+month boundaries), the daily series and posting days; `scripts/test-google-performance.ts`
+covers the worker claim, batch, backfill/overlap, upsert and revocation with an
+injected client; `scripts/test-results-browser.ts` checks the rendered card, the
+metric switch and chart, the period switch and phone layout; the dev seed test
+asserts demo businesses have non-empty results. Rollback: remove the /results page,
+the chart and the two extra fields on the API; the seeds deliberately contain no
+Google connection or metrics.
 
 ## Posting from the web approval queue (#274)
 
@@ -977,8 +1002,9 @@ instead of spreading account things through the nav and the business switcher.
 
 - The profile button sits at the bottom of the sidebar and in the phone top bar.
   It shows the owner's initials and their name where there is room. Its menu has
-  a name/email header, **Plan and usage** (the full `/account` page), **Edit
-  name** (inline) and **Sign out**, which deletes the server session.
+  a name/email header, **Brand** (also reachable here on phones, #330), **Connections**,
+  **Plan and usage** (the full `/account` page), **Edit name** (inline) and **Sign
+  out**, which deletes the server session.
 - A missing name shows an unobtrusive "Add your name" prompt in the menu and on
   the profile page, never a blank or the raw email. The email is shown read-only.
 - `/account` is now the full profile and plan page: name, read-only email, inline
@@ -1435,6 +1461,10 @@ every owner-facing page has to work at phone width, not only on a desktop.
 - Target sizes are 360×800 and 390×844. The shell already swaps the sidebar for a
   top bar and a fixed bottom tab bar at 760px and below; the content column keeps
   96px of bottom padding so the tab bar never covers the last card or button.
+- The bottom bar has four tabs: This week, **Results**, Schedule and Reviews (#330).
+  Brand lives in the profile menu at every width. Results' metric tabs keep 44px
+  targets and two-column wrapping; Schedule's Upcoming / Past switch works at both
+  phone sizes, with `?view=past` linkable and no separate History tab.
 - What was fixed, by page: **Reviews/import** — the native file input's intrinsic
   width (about 375px) made the document 420px wide at 360px; fields now cap at
   their container and file inputs get a full-height target. **Account** — a long
@@ -1448,8 +1478,9 @@ every owner-facing page has to work at phone width, not only on a desktop.
   text fields use 16px text so iOS does not zoom on focus; `body` wraps unbroken
   strings and `html` keeps iOS from inflating text.
 - `scripts/test-phone-width-browser.ts` (part of `npm run test:browser`) signs in to
-  a synthetic owner and loads `/approval` (including editing a caption and opening
-  skipped posts), `/schedule`, `/reviews`, `/quotes`, `/brand`, `/account`,
+  a synthetic owner and loads `/approval` (with its one results line, no skipped
+  posts), `/schedule` (including the Past switch), `/results` (chart and metric
+  tabs), `/reviews`, `/quotes`, `/brand`, `/account`,
   `/connections`, `/onboarding?new=1`, a finished onboarding carousel, `/plans`,
   and the signed-out landing page with the email-code form open, at both sizes. On
   each it asserts `document.documentElement.scrollWidth <= innerWidth`, no visible

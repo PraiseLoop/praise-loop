@@ -4,7 +4,7 @@
 who are about to change it. It summarises and links; the detailed, authoritative text lives in the
 other docs. When you change behaviour, update the detailed doc and the matching line here.
 
-Last reviewed: 2026-11-30 (Google Business Profile performance metrics stored by the worker and shown as an "On Google" row on the Results card, built behind `GOOGLE_PERFORMANCE_SYNC`, #323 part 2; Results card on This Week with posts, reviews and the period switch from our own data, #322; Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
+Last reviewed: 2026-11-30 (This Week split into This Week / Results / Schedule → Past, with one compact results line, a daily Google bar chart with a metric switch, and a four-tab phone bar with Brand in the profile menu, #330; Google Business Profile performance metrics stored by the worker and now shown as a daily chart on the Results page, built behind `GOOGLE_PERFORMANCE_SYNC`, #323 part 2; Results card on its own page with posts, reviews and the period switch from our own data, #322; Google Business Profile local-post feasibility checked and offline client built, #312 part 1; posting-day reminder email on the owner's existing posting slots, card deep link and phone-width account switch, #310; Buffer integration removed, automatic posting marked planned and share sheet confirmed as the pilot route, #29/#234; Google Business Profile scheduled review sync in the worker and plan copy shipped, #46 part 3; owner connect, location picker and status built behind a flag, #46; Google Takeout format confirmed, #233; legal and support pages moved to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285; email and password sign-in, #159; phone-width owner screens, #276; weekly "posts ready" email, #275; web Sign in with Apple, #92; new-sign-in alerts, #260; provider-neutral plan and account copy, #234; Stripe checkout, webhook and portal, #223; direct Meta publishing, #234; invite-only sign-up, #195; Google Takeout review import, #233).
 
 | Doc | What it is the source of truth for |
 | --- | --- |
@@ -51,7 +51,7 @@ business has reviews, a brand, drafts and a weekly target.
 ```
 
 - **Web app** (`app/`): Next.js (App Router) UI and the API. Pages: landing/sign-in, onboarding,
-  approval ("This week"), schedule, brand, reviews/import, quotes, plan and profile (`/account`),
+  approval ("This week"), results, schedule (with an Upcoming / Past switch), brand, reviews/import, quotes, plan and profile (`/account`),
   and public `/plans`. The privacy policy, terms and support page live on the `praiseloop.ca`
   website; the app links there and redirects its old `/privacy`, `/terms` and `/support` paths (#292).
 - **API** (`app/api/**`): the only way any client writes data. No client talks to Postgres, the AI
@@ -190,9 +190,17 @@ transactional.
 ### Web
 Server-rendered shell (`app/AppShell.tsx`) holding the session, businesses and profile in context.
 Sign-in options: Google, Apple and Microsoft (when configured), email code, email and password
-(#159, with create-account, forgot-password and `/reset-password`), dev demo owners. Profile menu
-with name editing, plan and usage page, sign-in methods list (link/unlink), password change, sign out
-of all other devices (step-up confirmed, #285), delete account.
+(#159, with create-account, forgot-password and `/reset-password`), dev demo owners. The sidebar
+has This week, Results, Schedule, Reviews and Brand (#330); the phone bar has the first four, and
+Brand is in the profile menu. Profile menu with name editing, Brand, plan and usage page, sign-in
+methods list (link/unlink), password change, sign out of all other devices (step-up confirmed, #285),
+delete account.
+This Week (/approval) keeps only the posting banner, one results line linking to /results, and the
+drafts that need the owner: Needs your OK, Ready to post, Needs attention and Being made. /results
+holds the full period-switching card and one daily Google bar chart with a four-metric tab switch
+and dots for days a post went out. Schedule (Upcoming / Past, `?view=past`) holds the posting slots,
+Scheduled posts, and Past posted/skipped posts with Bring it back; there is no separate History tab.
+The Expo app's matching split is deferred (#330).
 Sharing (web): an approved draft posts through the Web Share API from the approval queue, with the
 same download-and-copy fallback and "Did you post it?" confirmation as the phone (#274). On a
 computer the card skips the share sheet: one Save image & copy caption button, links to Meta Business
@@ -278,7 +286,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Invite-only sign-up (pilot gate) | shipped; production sets `SIGNUP_MODE=invite` | #195 |
 | Phone queue, detail, share sheet, Save to Photos, new version | shipped; device runs pending | #86, #87 |
 | Web share sheet and desktop save+copy with Meta/instagram links | shipped; desktop device check pending | #274, #311 |
-| Results card (posts and reviews over time) | shipped; "On Google" profile numbers added behind `GOOGLE_PERFORMANCE_SYNC`, live test pending | #322, #323 |
+| Results page (posts, reviews over time, daily Google chart) | shipped; "On Google" daily series behind `GOOGLE_PERFORMANCE_SYNC`, live test pending; one-line summary on This Week, Past view in Schedule, phone bar has four tabs | #322, #323, #330 |
 | Demo owner picker, dev seeder | shipped | #129, #154 |
 | Brand voice from a website (Pro) | shipped | #97 |
 | Microsoft sign-in | shipped; never run live | #158 |
