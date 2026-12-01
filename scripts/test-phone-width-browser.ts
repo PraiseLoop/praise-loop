@@ -110,27 +110,42 @@ async function main() {
             };
 
             await visit("/approval", () => page.getByRole("article", { name: new RegExp(`^Post #${ready} `) }).waitFor(), "Approval");
-            // Results card (#322) sits above the sections at both phone widths.
-            const results = page.getByRole("region", { name: "Results" });
-            await results.waitFor();
-            await assertPhoneLayout(page, "Approval (results)", width);
+            // This Week keeps one results line, not the full card (#330).
+            const resultsLine = page.getByTestId("results-line");
+            await resultsLine.waitFor();
+            assert.equal(await resultsLine.getByRole("link", { name: "See results →" }).count(), 1);
+            assert.equal(await page.getByRole("region", { name: "Results" }).count(), 0, "the Results card moved to /results");
+            assert.equal(await page.locator(".pl-tabbar a").count(), 4, "the phone bar keeps four tabs");
+            const profileButton = page.getByRole("button", { name: /^Profile:/ });
+            await profileButton.click();
+            assert.equal(await page.locator(".pl-profile-menu").getByRole("link", { name: "Brand", exact: true }).count(), 1, "Brand is in the profile menu on phones");
+            await page.keyboard.press("Escape");
+            await assertPhoneLayout(page, "Approval (results line)", width);
             const approvalSection = (name: RegExp) => page.getByRole("region", { name });
             for (const [heading, id] of [["Needs your OK", ready], ["Ready to post", approved], ["Needs attention", failed], ["Being made", making]] as const) {
               await approvalSection(new RegExp(`^${heading} · 1$`)).waitFor();
               assert.equal(await approvalSection(new RegExp(`^${heading}`)).getByRole("article", { name: new RegExp(`^Post #${id} `) }).count(), 1, `${heading} holds its own card`);
             }
-            await approvalSection(/^Posted · 1$/).waitFor();
+            assert.equal(await approvalSection(/^Posted/).count(), 0, "posted posts are not on This Week");
             const columns = await page.locator("section[aria-labelledby='needs-ok-h'] .pl-grid").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length);
             assert.equal(columns, 1, `Approval cards are one per row at ${width}px, not three tiny ones`);
             // Draft editing is part of the approval queue; the textarea and its actions must fit too.
             await page.getByRole("article", { name: new RegExp(`^Post #${approved} `) }).getByRole("button", { name: "Edit caption", exact: true }).click();
             await page.getByLabel(`Caption for draft ${approved}`).waitFor();
             await assertPhoneLayout(page, "Approval (caption editing)", width);
-            await page.getByText(/Skipped posts \(/).click();
-            await page.getByRole("button", { name: "Bring it back" }).waitFor();
-            await assertPhoneLayout(page, "Approval (skipped posts)", width);
+            assert.equal(await page.getByText(/Skipped posts \(/).count(), 0, "skipped posts are not on This Week");
 
             await visit("/schedule", () => page.getByRole("heading", { name: "When to post" }).waitFor(), "Schedule");
+            await page.getByRole("tab", { name: "Past" }).click();
+            await page.getByRole("region", { name: /^Past posts/ }).waitFor();
+            await page.getByRole("button", { name: "Bring it back" }).waitFor();
+            await assertPhoneLayout(page, "Schedule (Past)", width);
+
+            await visit("/results", () => page.getByTestId("results-posts-posted").waitFor(), "Results");
+            // This fixture has no Google connection: the own numbers and invitation
+            // must still fit; the chart tabs are covered by test-results-browser.ts.
+            await page.getByTestId("results-google-invite").waitFor();
+            await assertPhoneLayout(page, "Results", width);
             await visit("/reviews", () => page.getByRole("table").waitFor(), "Reviews");
             await visit("/quotes", () => page.getByRole("heading", { name: "Quote selector + caption generation" }).waitFor(), "Quotes tool");
             await visit("/brand", async () => { await page.getByRole("heading", { name: "Brand", exact: true }).waitFor(); await page.getByRole("button", { name: "Save changes" }).waitFor(); }, "Brand");
