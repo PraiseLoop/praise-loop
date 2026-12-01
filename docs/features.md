@@ -515,9 +515,10 @@ The **Results** page (/results) holds the full Results card for the current busi
 This Week keeps only a one-line summary linking here. The own numbers come from data
 PraiseLoop already stores — no invented metrics (nothing about time saved or impact).
 Google's own numbers appear in their own section when the owner has connected a paid
-profile; otherwise the page keeps the own numbers and shows the existing invitation
-to connect Google on the Reviews page (a paid feature link on Free). No connection is
-faked in the demo seed.
+profile; otherwise the page keeps the own numbers and, while `GOOGLE_PERFORMANCE_SYNC`
+is on, invites the owner to connect Google on the Reviews page. With the switch off
+there is no invitation, because connecting would not show any numbers. No connection
+is faked in the demo seed.
 
 - **Period switch:** This month (default), Last month and All time (since the
   business was created). Every count and month boundary uses the business's timezone;

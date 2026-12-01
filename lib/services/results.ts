@@ -50,6 +50,8 @@ export type Results = {
     /** One row per stored day, oldest first; the chart reads this, never an invented value. */
     daily: GoogleDay[];
   } | null;
+  /** Whether Google numbers are switched on at all; the page only invites owners to connect when they are. */
+  googleOffered: boolean;
   empty: boolean;
 };
 
@@ -247,6 +249,7 @@ export async function resultsFor(businessId: number, period: ResultsPeriod, now:
       trend: row.starting_average !== null && row.average !== null && row.starting_average !== row.average
     },
     google: await googleResultsFor(businessId, period, now, env),
+    googleOffered: googlePerformanceEnabled(env),
     empty: !row.made && !row.approved && !row.posted && !row.turned_into_posts && !row.new_reviews && row.average === null
   };
 }
