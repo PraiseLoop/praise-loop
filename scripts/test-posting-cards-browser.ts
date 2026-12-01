@@ -36,23 +36,27 @@ async function main() {
         try {
           const context = await browser.newContext(); await context.addCookies([{ name: "next-auth.session-token", value: "cards-session", url: base }]);
           const page = await context.newPage(); const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
-          await page.goto(`${base}/approval`); await page.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
           const card = (id: string) => page.getByRole("article", { name: new RegExp(`^Post #${id} `) });
           const section = (name: RegExp) => page.getByRole("region", { name });
-          await section(/^Scheduled · 7$/).waitFor();
+          await page.goto(`${base}/approval`); await page.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
           await section(/^Needs attention · 2$/).waitFor();
           await section(/^Ready to post · 1$/).waitFor();
-          assert.equal(await section(/^Scheduled/).getByRole("article", { name: new RegExp(`^Post #${queued} `) }).count(), 1, "scheduled posts sit in Scheduled");
+          assert.equal(await section(/^Scheduled/).count(), 0, "scheduled posts moved to Schedule → Upcoming (#330)");
           assert.equal(await section(/^Needs attention/).getByRole("article", { name: new RegExp(`^Post #${late} `) }).count(), 1, "failed posts sit in Needs attention");
           assert.equal(await section(/^Ready to post/).getByRole("article", { name: new RegExp(`^Post #${drafted} `) }).count(), 1, "approved posts sit in Ready to post");
-          await card(queued).getByText("Waiting for its time").waitFor();
-          await card(sending).getByText("Sending to Instagram or Facebook…").waitFor();
-          await card(waiting).getByText(/Sent — waiting for it to go out/).waitFor();
-          await card(unknownPosted).getByText("We couldn’t confirm this post").waitFor();
           await card(late).getByText("Not posted").waitFor(); await card(late).getByText(/more than 2 hours past its time/).waitFor();
           await card(weird).getByText("Something went wrong sending it.").waitFor();
           assert.equal(await page.getByText("SECRET_RAW_CODE").count(), 0, "a raw error code is never shown");
           await card(drafted).getByText("Test mode: nothing was posted").waitFor();
+
+          // Scheduled posts and their posting-state actions live on Schedule now.
+          await page.goto(`${base}/schedule`); await page.getByRole("combobox", { name: "Business" }).selectOption(String(bid));
+          await section(/^Scheduled · 7$/).waitFor();
+          assert.equal(await section(/^Scheduled/).getByRole("article", { name: new RegExp(`^Post #${queued} `) }).count(), 1);
+          await card(queued).getByText("Waiting for its time").waitFor();
+          await card(sending).getByText("Sending to Instagram or Facebook…").waitFor();
+          await card(waiting).getByText(/Sent — waiting for it to go out/).waitFor();
+          await card(unknownPosted).getByText("We couldn’t confirm this post").waitFor();
           // Links: only https is offered, and it opens safely.
           await card(goodLink).getByText("Posted").waitFor(); await card(badLink).getByText("Posted").waitFor();
           assert.equal(await card(badLink).getByRole("link", { name: "See the post" }).count(), 0, "a javascript: link is not shown");
@@ -70,6 +74,8 @@ async function main() {
           await card(unknownPosted).getByRole("button", { name: "It was posted" }).click(); assert.equal((await posted).status(), 200);
           const notPosted = page.waitForResponse((r) => r.url().endsWith("/api/posting-slots/resolve"));
           await card(unknownNot).getByRole("button", { name: "It wasn’t posted" }).click(); assert.equal((await notPosted).status(), 200);
+
+          await page.goto(`${base}/approval`);
           await card(unknownNot).getByText("You told us it wasn’t posted.").waitFor();
           // A failed post can be approved again, which clears the failed attempt.
           const again = page.waitForResponse((r) => r.url().endsWith("/api/drafts/status"));

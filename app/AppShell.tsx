@@ -49,10 +49,15 @@ export function useProfile() {
   return value;
 }
 
-const nav: { href: string; label: string; icon: IconName; match: string[] }[] = [
-  { href: "/approval", label: "This week", icon: "week", match: ["/approval"] },
-  { href: "/schedule", label: "Schedule", icon: "calendar", match: ["/schedule"] },
-  { href: "/reviews", label: "Reviews", icon: "reviews", match: ["/reviews", "/quotes"] },
+type NavItem = { href: string; label: string; icon: IconName; match: string[]; phone?: boolean };
+
+// Brand stays on the desktop sidebar and in the profile menu (#330); the phone
+// bar keeps four tabs so every label stays readable at 360px.
+const nav: NavItem[] = [
+  { href: "/approval", label: "This week", icon: "week", match: ["/approval"], phone: true },
+  { href: "/results", label: "Results", icon: "results", match: ["/results"], phone: true },
+  { href: "/schedule", label: "Schedule", icon: "calendar", match: ["/schedule"], phone: true },
+  { href: "/reviews", label: "Reviews", icon: "reviews", match: ["/reviews", "/quotes"], phone: true },
   { href: "/brand", label: "Brand", icon: "palette", match: ["/brand"] }
 ];
 
@@ -213,7 +218,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </main>
           <nav aria-label="Main" className="pl-tabbar">
-            {nav.map(item => <Link key={item.label} href={item.href} aria-current={current(item)}><Icon name={item.icon} size={22} />{item.label}</Link>)}
+            {nav.filter(item => item.phone).map(item => <Link key={item.label} href={item.href} aria-current={current(item)}><Icon name={item.icon} size={22} />{item.label}</Link>)}
           </nav>
           <InstallHint signedIn={status === "ready"} />
         </div>

@@ -24,12 +24,12 @@ async function main() {
       await c.query("INSERT INTO auth_sessions VALUES($1,'share-owner',now()+interval '1 hour')", [sessionHash("share-session")]);
       const bid = (await c.query("INSERT INTO businesses(name,timezone,owner_id) VALUES('Synthetic share café','UTC','share-owner') RETURNING id")).rows[0].id;
       writeFileSync(join(root, "preview.png"), await sharp({ create: { width: 1080, height: 1080, channels: 3, background: "#0E5A48" } }).png().toBuffer());
-      const insert = async (caption: string) => String((await c.query(
-        "INSERT INTO draft_posts(business_id,quote_text,caption_text,image_path,status) VALUES($1,'Synthetic share quote',$2,'/api/media/preview.png','approved') RETURNING id",
-        [bid, caption]
+      const insert = async (caption: string, quote: string) => String((await c.query(
+        "INSERT INTO draft_posts(business_id,quote_text,caption_text,image_path,status) VALUES($1,$2,$3,'/api/media/preview.png','approved') RETURNING id",
+        [bid, quote, caption]
       )).rows[0].id);
-      const fallbackDraft = await insert("Synthetic fallback caption");
-      const desktopDraft = await insert("Synthetic desktop caption");
+      const fallbackDraft = await insert("Synthetic fallback caption", "Synthetic fallback quote");
+      const desktopDraft = await insert("Synthetic desktop caption", "Synthetic desktop quote");
 
       await webFixture(async (base) => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH === "playwright" ? undefined : process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
@@ -82,8 +82,13 @@ async function main() {
           const status = page.waitForResponse(r => r.url().endsWith("/api/drafts/status") && r.request().method() === "POST");
           await card.getByRole("button", { name: "Mark as posted" }).click();
           assert.equal((await status).status(), 200);
-          await page.getByRole("heading", { name: /^Posted · 1$/ }).waitFor();
-          await page.getByRole("region", { name: /^Posted/ }).getByRole("article", { name: new RegExp(`^Post #${fallbackDraft} `) }).waitFor();
+          // A shared post lands in Schedule → Past, not on This Week (#330).
+          assert.equal(await section(/^Posted/).count(), 0);
+          await page.goto(`${base}/schedule?view=past`);
+          const past = page.getByRole("region", { name: /^Past posts · 1$/ });
+          await past.waitFor();
+          await past.getByText("Synthetic fallback quote").waitFor();
+          assert.equal(await past.locator(".pl-past-row").count(), 1);
           assert.deepEqual(errors, []);
           await fallbackContext.close();
 
@@ -149,8 +154,11 @@ async function main() {
           const desktopStatus = desktopPage.waitForResponse(r => r.url().endsWith("/api/drafts/status") && r.request().method() === "POST");
           await desktopCard.getByRole("button", { name: "Yes, I posted it" }).click();
           assert.equal((await desktopStatus).status(), 200);
-          await desktopPage.getByRole("heading", { name: /^Posted · 2$/ }).waitFor();
-          await desktopSection(/^Posted/).getByRole("article", { name: new RegExp(`^Post #${desktopDraft} `) }).waitFor();
+          await desktopPage.goto(`${base}/schedule?view=past`);
+          const desktopPast = desktopPage.getByRole("region", { name: /^Past posts · 2$/ });
+          await desktopPast.waitFor();
+          await desktopPast.getByText("Synthetic fallback quote").waitFor();
+          await desktopPast.getByText("Synthetic desktop quote").waitFor();
           assert.deepEqual(desktopErrors, []);
           await desktopContext.close();
         } finally { await browser.close(); }

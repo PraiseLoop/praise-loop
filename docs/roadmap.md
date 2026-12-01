@@ -5,7 +5,7 @@ promise: the GitHub issues are the source of truth for scope and acceptance crit
 and this file says which ones to take, in what order, and what is waiting on the owner.
 **Update it in the same PR that finishes or reshapes an item** (see the last section).
 
-Last updated: 2026-11-30 (Google profile performance: feasibility checked, offline client, storage, worker step and "On Google" Results row built behind `GOOGLE_PERFORMANCE_SYNC`, owner live test pending, #323; Results card built on This Week with a period switch, #322; results plan: Results card, Google profile performance and a tracked link, #322, #323, #324; Google Business Profile posts feasibility checked and offline client built, #312 part 1; posting-day reminders built on the owner's posting slots with a card link and opt-out, #310; desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
+Last updated: 2026-11-30 (This Week split into This Week / Results / Schedule → Past, daily Google chart with a metric switch, four-tab phone bar with Brand in the profile menu; Expo app follow-up deferred, #330; Google profile performance: feasibility checked, offline client, storage, worker step and "On Google" Results row built behind `GOOGLE_PERFORMANCE_SYNC`, owner live test pending, #323; Results card built on This Week with a period switch, #322; results plan: Results card, Google profile performance and a tracked link, #322, #323, #324; Google Business Profile posts feasibility checked and offline client built, #312 part 1; posting-day reminders built on the owner's posting slots with a card link and opt-out, #310; desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
 approvals, order and costs), #99 (native app, parked).
 
 **Current strategy: validate on the web first, for $0** (decided 2026-11-10, see
@@ -54,12 +54,24 @@ Built and on `master`:
 - **Web on phones:** every owner page fits 360×800 and 390×844 with no horizontal page
   scrolling, 44px controls, 16px text fields and tab-bar clearance; the browser test
   (`scripts/test-phone-width-browser.ts`) walks them at both sizes (#276).
-- **Results card (#322):** This Week opens with a compact, owner-scoped summary of
-  posts made/approved/posted, new reviews, the rating trend (only with 3+ reviews on
-  each side) and reviews turned into posts. This month / Last month / All time use the
-  business timezone; only owner-confirmed `shared` posts count as posted. No new
-  integration or schema change; later additions are #323 (Google profile performance)
-  and #324 (a tracked link), and a monthly results email can reuse the same numbers.
+- **Results page (#322, #323, #330):** This Week now has one compact results line
+  linking to /results. The /results page owns the full owner-scoped card: posts
+  made/approved/posted, new reviews, the rating trend (only with 3+ reviews on each
+  side) and reviews turned into posts. This month / Last month / All time use the
+  business timezone; only owner-confirmed `shared` posts count as posted. "On Google"
+  is one daily bar chart with a Profile views / Website clicks / Directions / Calls
+  tab switch, period totals, a text alternative and marigold dots for days a post
+  went out. Google is absent for Free/lapsed owners or without a connection (the
+  own numbers remain, with a connect invitation while the Google switch is on). No new integration or schema change;
+  #324 (a tracked link) is a later addition, and a monthly results email can reuse
+  the same numbers.
+- **This Week and Schedule split (#330):** This Week keeps only the posting banner,
+  the one-line results summary and the posts needing action. Scheduled posts sit in
+  Schedule → Upcoming; Posted and Skipped (with Bring it back) sit in Schedule →
+  Past (`?view=past`, newest first). Desktop nav: This week, Results, Schedule,
+  Reviews, Brand; phone bar: the first four, with Brand in the profile menu. The
+  Expo app's matching split is **deferred** — native work stays parked under the
+  web-first strategy (#99).
 - **Legal and support pages:** one copy, on the `praiseloop.ca` website. The app links there from
   the landing/sign-in, plans and account pages and redirects its old `/privacy`, `/terms` and
   `/support` paths (#262, #292).
@@ -72,8 +84,10 @@ Take the first item that is not blocked. Each is one PR per issue (see CONTRIBUT
 
 **Showing owners results (decided 2026-11-30, see decisions.md):** owners see what PraiseLoop
 did and what came of it, from data we already have first, then Google, then our own link.
-Instagram and Facebook post stats need Meta approval and are not pursued. The Results card
-(#322) is built; #323 and #324 below add to it.
+Instagram and Facebook post stats need Meta approval and are not pursued. The Results page
+(#322, #323) is built; #330 splits This Week, moves past posts into
+Schedule → Past and adds the daily chart and phone navigation. #324 below adds the
+tracked link.
 
 
 **Getting posts out (decided 2026-11-29, see decisions.md):** owners post through the phone
@@ -104,7 +118,8 @@ Google Business Profile posts, which need no Meta approval. Meta approval is not
    release (#85, #86, #87, #89 device runs; #270), the phone password sign-in UI (#286, bearer
    route already exists), #95 store subscriptions, and every paid approval (#265 Apple, #266
    Google Play). The native code stays on `master` and keeps passing CI; don't add native-only
-   features.
+   features. The Expo app's This Week / Results / Past split from #330 is deferred with this
+   work; its queue/profile screens stay as they are.
 6. **#98 move production to a VPS** and **#96 AI review replies:** post-MVP.
 7. **#310 follow-up:** posting-day reminders are email-only. Web push is parked: the
    service worker exists only for installability and does not handle push.

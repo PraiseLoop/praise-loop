@@ -50,7 +50,14 @@ async function main(){
         await page.getByRole("status").getByText("Caption saved").waitFor();
         assert.equal(await page.getByLabel(`Caption for draft ${ids[0]}`).inputValue(),"Corrected synthetic caption");
         const archived=page.waitForResponse(r=>r.url().endsWith("/api/drafts/status"));await item(ids[2]).getByRole("button",{name:"Skip this post",exact:true}).click();assert.equal((await archived).status(),200);
-        await page.getByText("Skipped posts (1)").waitFor();
+        assert.equal(await page.getByText(/Skipped posts \(/).count(), 0, "skipped posts are not on This Week (#330)");
+        await page.goto(`${base}/schedule?view=past`);
+        const past = page.getByRole("region", { name: /^Past posts/ });
+        await past.waitFor();
+        await past.getByRole("button", { name: "Bring it back" }).waitFor();
+        assert.equal(await past.getByRole("button", { name: "Bring it back" }).count(), 1, "skipped posts keep Bring it back in Schedule → Past");
+        assert.equal(await past.getByRole("article").count(), 0, "Past uses compact rows, not full approval cards");
+        await page.goto(`${base}/approval?businessId=${bid}`);
         const bulk=page.waitForResponse(r=>r.url().endsWith("/api/drafts/bulk"));await section(/^Needs your OK/).getByRole("button",{name:"Approve all 2",exact:true}).click();
         assert.equal((await bulk).status(),200);await page.getByRole("status").getByText("Approved 2 posts").waitFor();
         await section(/^Ready to post · 2$/).waitFor();

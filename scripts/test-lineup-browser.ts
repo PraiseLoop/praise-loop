@@ -32,6 +32,7 @@ async function main() {
           const context = await browser.newContext(); await context.addCookies([{ name: "next-auth.session-token", value: "lineup-session", url: base }]);
           const page = await context.newPage(); const errors: string[] = []; page.on("pageerror", e => errors.push(String(e)));
           await page.goto(`${base}/schedule`);
+          assert.equal(await page.getByRole("tab", { name: "Upcoming" }).getAttribute("aria-selected"), "true", "lined-up posts live in Upcoming");
           await page.getByLabel(new RegExp(`Approved #${draft}:`)).check();
           const openBefore = await page.locator('li[data-taken="no"]').count();
           assert.ok(openBefore >= 4, "open slots are listed before lining up");

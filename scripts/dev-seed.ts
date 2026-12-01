@@ -3,8 +3,10 @@ import { runSeed } from "./seed/seed";
 
 // Synthetic data for walking the phone flow end to end without OpenAI, Google
 // OAuth or a review provider: businesses with imported reviews and drafts in
-// every status, Pro, Business, Free and email-only owners, a push token and a
-// Google connection stub.
+// every status (including shared and skipped posts for Schedule → Past), Pro,
+// Business, Free and email-only owners and a push token. No Google connection or
+// daily metrics are seeded: owners connect their own profile on the Reviews page,
+// and a fake connection would show numbers Google never reported (#330).
 // Refuses to run against a production process or a non-local DATABASE_URL, and
 // replaces only the four demo owners' rows, so no real owner's data is touched.
 // The data lives in scripts/seed/fixtures.ts and sample-data/csv/.

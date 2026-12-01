@@ -9,7 +9,7 @@ import PostingBanner from "../ui/PostingBanner";
 import { usePlan } from "../ui/usePlan";
 import { pausedBusinessMessage, weekLimitNotice } from "../../lib/planDisplay";
 import PostCard, { stageOf, type Action, type Draft, type Stage } from "./PostCard";
-import ResultsCard from "./ResultsCard";
+import ResultsLine from "./ResultsLine";
 
 const conflict = "This post changed somewhere else. We loaded the latest version — try again.";
 
@@ -88,7 +88,7 @@ export default function ThisWeekPage() {
           "/api/posting-slots/resolve": "Thanks — noted."
         };
         setMessage(path === "/api/drafts/status"
-          ? { approved: "Approved", archived: "Skipped. You can bring it back below.", draft: "Moved back to review", shared: "Marked as posted." }[String(extra.status)] ?? "Saved"
+          ? { approved: "Approved", archived: "Skipped. You can bring it back in Schedule → Past.", draft: "Moved back to review", shared: "Marked as posted." }[String(extra.status)] ?? "Saved"
           : done[path] ?? data.message ?? "Saved");
       } else {
         setMessage(data.error === "Draft changed; refresh and retry" ? conflict : data.error ?? "That didn’t work — try again");
@@ -160,7 +160,7 @@ export default function ThisWeekPage() {
 
       <PostingBanner key={business.id} businessId={business.id} />
 
-      <ResultsCard />
+      <ResultsLine />
 
       {active.length ? (
         <div className="pl-sections">
@@ -174,7 +174,7 @@ export default function ThisWeekPage() {
           <PostSection id="needs-attention-h" title="Needs attention" drafts={groups.failed} run={run} busy={busy} />
           <PostSection id="being-made-h" title="Being made" drafts={groups.making} run={run} busy={busy} />
         </div>
-      ) : !groups.scheduled.length && !groups.shared.length && !limitNote ? (
+      ) : !limitNote ? (
         <div className="pl-empty">
           <h2>Your next posts start with reviews</h2>
           <p className="pl-muted">We make new posts from your reviews each week. Add more reviews to keep them coming.</p>
@@ -183,28 +183,10 @@ export default function ThisWeekPage() {
       ) : (
         <div className="pl-empty done">
           <h2>{limitNote ? "You’ve reached this week’s limit" : "You’re all caught up"}</h2>
-          <p>{limitNote ?? "Everything is approved, scheduled or shared. New posts arrive next week."}</p>
+          <p>{limitNote ?? "Everything that needs you is approved. New posts arrive next week."}</p>
           {limitNote ? <p><Link href="/account">See your plan</Link></p> : null}
         </div>
       )}
-
-      {/* Only appears when automatic posting has actually produced a scheduled post. */}
-      <PostSection id="scheduled-h" title="Scheduled" drafts={groups.scheduled} run={run} busy={busy} />
-      <PostSection id="posted-h" title="Posted" drafts={groups.shared} run={run} busy={busy} />
-
-      {groups.archived.length ? (
-        <details className="pl-panel">
-          <summary>Skipped posts ({groups.archived.length})</summary>
-          <ul className="pl-skipped-list">
-            {groups.archived.map(d => (
-              <li key={d.id} className="pl-skipped-row">
-                <span className="pl-muted">“{d.quote_text}” — {d.author_name || "a customer"}</span>
-                <button type="button" className="pl-btn" disabled={busy} onClick={() => void run("/api/drafts/status", d, { status: "draft" })}><Icon name="undo" size={16} />Bring it back</button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
     </>
   );
 }
