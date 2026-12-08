@@ -236,8 +236,12 @@ async function main() {
     assert.equal(own.headers.get("cache-control"), "private, no-store");
     const body = await own.json();
     assert.equal(body.period, "last_month");
-    assert.deepEqual(body.posts, lastMonth.posts, "the route returns the service's numbers");
-    assert.deepEqual(body.google, lastMonth.google, "the route returns the Google block too");
+    // The route reads the real clock (it takes no `now`), so the fixed NOW above
+    // cannot be its expected value: run the same period against today as well.
+    // Fixed instants still pin the service's month boundaries further up.
+    const lastMonthToday = await resultsFor(a, "last_month");
+    assert.deepEqual(body.posts, lastMonthToday.posts, "the route returns the service's numbers");
+    assert.deepEqual(body.google, lastMonthToday.google, "the route returns the Google block too");
     await assert.rejects(resultsFor(999999, "this_month", NOW), /Business not found/);
     await assert.rejects(resultsFor(a, "bogus" as "this_month", NOW), /Invalid results period/);
   });
