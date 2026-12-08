@@ -248,7 +248,7 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 | Google native, Apple, Microsoft | phone sign-in; Apple and Microsoft also on web | built, tested with local keys only, never run live |
 | Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client and the owner-approved live connect/publish test **not built/run**; app review and business verification are owner tasks |
 | Google Business Profile | review sync (#46) | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1`; live REST client, owner connect/location picker/status UI and worker schedule built; paid plans only |
-| Google Business Profile | performance metrics on the Results card (#323) | storage, worker tick and offline client built behind `GOOGLE_PERFORMANCE_SYNC=1` (also needs `GOOGLE_REVIEW_SYNC=1`); owner must enable the Performance API and approve a live test |
+| Google Business Profile | performance metrics on the Results card (#323) | shipped; storage, worker tick, offline client and the daily chart built behind `GOOGLE_PERFORMANCE_SYNC=1` (also needs `GOOGLE_REVIEW_SYNC=1`); owner live test passed on dev (all four metrics, data one day behind) |
 | Google Business Profile posts | local posts (#312) | feasibility done 2026-11-29: v4 endpoint live, `business.manage` covers it; offline create/get client only, no UI, route, worker or live post; see [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29) |
 | Apify | owner's own Google reviews, removable stopgap (#232) | client proven with one live run; full flow tested with the fake adapter only; hidden without `APIFY_TOKEN`; Google can block scraping at any time |
 
@@ -286,7 +286,7 @@ endpoints take the Page token or the User token, to be settled by the owner-appr
 | Invite-only sign-up (pilot gate) | shipped; production sets `SIGNUP_MODE=invite` | #195 |
 | Phone queue, detail, share sheet, Save to Photos, new version | shipped; device runs pending | #86, #87 |
 | Web share sheet and desktop save+copy with Meta/instagram links | shipped; desktop device check pending | #274, #311 |
-| Results page (posts, reviews over time, daily Google chart) | shipped; "On Google" daily series behind `GOOGLE_PERFORMANCE_SYNC`, live test pending; one-line summary on This Week, Past view in Schedule, phone bar has four tabs | #322, #323, #330 |
+| Results page (posts, reviews over time, daily Google chart) | shipped; "On Google" daily series behind `GOOGLE_PERFORMANCE_SYNC`, owner live test passed; one-line summary on This Week, Past view in Schedule, phone bar has four tabs | #322, #323, #330 |
 | Demo owner picker, dev seeder | shipped | #129, #154 |
 | Brand voice from a website (Pro) | shipped | #97 |
 | Microsoft sign-in | shipped; never run live | #158 |

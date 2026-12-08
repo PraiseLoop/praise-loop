@@ -52,6 +52,10 @@ async function assertPhoneLayout(page: Page, label: string, width: number) {
 
 async function main() {
   if (process.env.TEST_BROWSER !== "1") { console.log("Phone width browser test skipped: build and set TEST_BROWSER/TEST_DATABASE_URL"); return; }
+  // The Results page only invites an owner to connect Google while the metrics switch
+  // is on (#330), and the web fixture inherits process.env. This fixture has no Google
+  // connection, so the invitation is what has to fit at phone width.
+  Object.assign(process.env, { GOOGLE_PERFORMANCE_SYNC: "1", GOOGLE_REVIEW_SYNC: "1" });
   const root = mkdtempSync(join(tmpdir(), "phone-width-browser-"));
   process.env.MEDIA_ROOT = root;
   try {
