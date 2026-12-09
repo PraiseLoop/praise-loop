@@ -1,7 +1,7 @@
-// Meta Graph OAuth and account lookup for direct publishing (#234). No SDK: the
-// three calls are documented REST requests and injecting `fetchImpl` keeps the
-// tests offline. Tokens, codes and the app secret never enter a log line or an
-// error message; callers only see a short code.
+// Meta Graph OAuth, account lookup and the shared request transport for direct
+// publishing (#234). No SDK: these are documented REST requests and injecting
+// `fetchImpl` keeps the tests offline. Tokens, codes and the app secret never
+// enter a log line or an error message; callers only see a short code.
 export const META_SCOPES = [
   "instagram_basic",
   "instagram_content_publish",
@@ -28,10 +28,17 @@ export type MetaGraphConfig = {
 
 /** A Graph response Meta refused or that did not have the documented shape. */
 export class MetaGraphError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  /** `retryAfterMs` is set when Meta answered with a numeric Retry-After header. */
+  constructor(readonly status: number, readonly code: string, readonly retryAfterMs?: number) {
     super(code);
     this.name = "MetaGraphError";
   }
+}
+
+function retryAfterMs(response: Response): number | undefined {
+  const raw = response.headers.get("retry-after")?.trim();
+  if (!raw || !/^[0-9]{1,8}$/.test(raw)) return undefined;
+  return Math.min(Number(raw) * 1000, 24 * 60 * 60 * 1000);
 }
 
 function value(env: Env, key: string): string | null {
@@ -84,6 +91,56 @@ export type MetaPageAccount = {
   tasks: string[];
 };
 
+/**
+ * The shared Graph transport. GET parameters join the URL query; POST parameters
+ * travel in the form body so a token, caption or image URL can never end up in a
+ * URL. A network failure or timeout is `status 0`, a refused response keeps its
+ * HTTP status and a short sanitized Graph code (plus any numeric Retry-After),
+ * and a 2xx without a JSON object is `invalid_response`. Nothing here logs or
+ * exposes request parameters.
+ */
+export async function graphRequest<T>(request: {
+  method: "GET" | "POST";
+  url: URL;
+  /** GET: query parameters. POST: form-body parameters, including access tokens. */
+  params?: Record<string, string>;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<T> {
+  const url = request.url;
+  if (request.method === "GET" && request.params) {
+    const search = new URLSearchParams(url.search);
+    for (const [key, value] of Object.entries(request.params)) search.append(key, value);
+    url.search = search.toString();
+  }
+  let response: Response;
+  try {
+    response = await (request.fetchImpl ?? fetch)(url, {
+      method: request.method,
+      headers: request.method === "POST"
+        ? { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }
+        : { accept: "application/json" },
+      body: request.method === "POST" ? new URLSearchParams(request.params ?? {}).toString() : undefined,
+      signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS)
+    });
+  } catch {
+    throw new MetaGraphError(0, "network");
+  }
+  let body: unknown = null;
+  try { body = await response.json(); } catch { /* reported below */ }
+  if (!response.ok) {
+    const error = body && typeof body === "object" ? (body as { error?: Record<string, unknown> }).error : null;
+    const code = typeof error?.code === "number"
+      ? String(error.code)
+      : typeof error?.type === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(error.type)
+        ? error.type
+        : "rejected";
+    throw new MetaGraphError(response.status, code, retryAfterMs(response));
+  }
+  if (!body || typeof body !== "object") throw new MetaGraphError(200, "invalid_response");
+  return body as T;
+}
+
 export interface MetaGraphClient {
   /** Exchange the callback code for a short-lived User token. */
   exchangeCode(code: string): Promise<string>;
@@ -103,29 +160,7 @@ class RestMetaGraphClient implements MetaGraphClient {
   }
 
   private async get<T>(url: URL): Promise<T> {
-    let response: Response;
-    try {
-      response = await this.fetchImpl(url, {
-        method: "GET",
-        headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(this.options.timeoutMs ?? TIMEOUT_MS)
-      });
-    } catch {
-      throw new MetaGraphError(0, "network");
-    }
-    let body: unknown = null;
-    try { body = await response.json(); } catch { /* reported below */ }
-    if (!response.ok) {
-      const error = body && typeof body === "object" ? (body as { error?: Record<string, unknown> }).error : null;
-      const code = typeof error?.code === "number"
-        ? String(error.code)
-        : typeof error?.type === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(error.type)
-          ? error.type
-          : "rejected";
-      throw new MetaGraphError(response.status, code);
-    }
-    if (!body || typeof body !== "object") throw new MetaGraphError(200, "invalid_response");
-    return body as T;
+    return graphRequest<T>({ method: "GET", url, fetchImpl: this.fetchImpl, timeoutMs: this.options.timeoutMs });
   }
 
   private tokenUrl(): URL {

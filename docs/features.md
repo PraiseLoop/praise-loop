@@ -168,9 +168,10 @@ professional account or Facebook Page the owner selected, the only automatic rou
 2026-11-27 removal. The Connect backend,
 encrypted Page token, one target per business and the `/connections` setup screen are described in
 [integrations.md](integrations.md#direct-instagram-and-facebook-publishing-234--checked-2026-11-05).
-The live Graph client is **not built**; the production client fails closed with
-`MetaAccessNotApproved`, no live call has been run, and nothing below has been exercised against
-Meta. With no app credentials the posting banner says automatic posting is unavailable and points
+The live Graph client is **built** (`lib/integrations/metaPublishing.ts`, tested offline with an
+injected fetch) and fails closed with `MetaAccessNotApproved` while the app credentials are
+missing; **no live call has ever been run** — that needs the owner's approved Meta app (#263).
+With no app credentials the posting banner says automatic posting is unavailable and points
 at the phone share sheet rather than asking for a connection.
 
 - **Gate and plan.** `POSTING_MODE` is the shared gate (`off`/`draft`/`live`, default `off`);
@@ -263,9 +264,10 @@ nothing. The wording lives in `lib/posting/postingSetup.ts`.
 
 The OAuth connect/disconnect backend for direct Instagram and Facebook Page publishing exists, and
 worker publishing is built and tested with a fake client. The setup screen is built on `/connections`;
-Buffer was removed on 2026-11-27. The live Graph client and the owner-approved live
-connect/publish test are **not built/run** — they need the owner's approved Meta app, Business
-Verification and App Review. No Meta request is possible in tests or browser fixtures.
+Buffer was removed on 2026-11-27. The live Graph client is built (offline tests only) and the
+owner-approved live connect/publish test has **not been run** — it needs the owner's approved
+Meta app, Business Verification and App Review (#263). No Meta request is possible in tests or
+browser fixtures.
 The feasibility findings, permissions, token lifetimes and owner setup are in
 [integrations.md](integrations.md#direct-instagram-and-facebook-publishing-234--checked-2026-11-05);
 the decision is in [decisions.md](decisions.md).
@@ -301,8 +303,9 @@ the decision is in [decisions.md](decisions.md).
   Callback outcomes (`connected`, `no_pages`, `denied`, `expired`, `failed`, `not_configured`,
   `plan_required`) are shown once from `/connections?meta=<code>` and removed from the address bar.
   The wording and state rules live in `lib/meta/connectionsView.ts`.
-- **Not built:** the live Graph client and the owner-approved live connect/publish test. The worker
-  publishing path itself is built (see below); the setup screen and callback landing exist now.
+- **Not run:** the owner-approved live connect/publish test; it needs the owner's approved Meta
+  app, Business Verification and App Review (#263). The live Graph client, the worker publishing
+  path (see below), the setup screen and the callback landing are all built.
 - **Tests:** `scripts/test-meta-connections-view.ts` covers the pure screen states and wording;
   `scripts/test-meta-connections-browser.ts` walks the production build with synthetic data, the
   not-available state, target selection, reconnect and disconnect, and asserts no request goes to

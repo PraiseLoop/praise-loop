@@ -228,8 +228,9 @@ from that network, so run only this container and cloudflared on it.
 
 This test is **parked**. The only automatic route left after the 2026-11-27 removal is direct
 Instagram/Facebook publishing (#234), which needs the owner's Meta app, Business Verification and
-App Review (#263). None of that has been applied for, and there is no live Graph client, so there
-is no live round trip to run. Owners post approved drafts through the phone share sheet meanwhile.
+App Review (#263). None of that has been applied for, so there is no live round trip to run even
+though the live Graph client is built and offline-tested. Owners post approved drafts through the
+phone share sheet meanwhile.
 
 The local equivalent is the fake-client suite, which makes no external call:
 
@@ -372,7 +373,8 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 Postgres and Redis ports are bound to loopback (`127.0.0.1`) only — reachable
 from the host, not exposed to the network.
 
-Meta connect (#234) is built but publishing is not. With the Meta app credentials,
+Meta connect (#234) is built, and the live publishing client is built but has never been called
+live (#263). With the Meta app credentials,
 `CREDENTIAL_ENCRYPTION_KEY` and a redirect base set, `POST /api/meta/connect` returns a Facebook
 Login URL and the callback stores encrypted Page tokens; without them the route answers 503.
 Tests use a fake Graph client and never reach Meta. See

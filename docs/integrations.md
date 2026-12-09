@@ -736,10 +736,12 @@ Status: the feasibility gate passed (#244). The stub and its fake adapter are in
 The `/connections` setup screen is in `app/connections/page.tsx` with its pure rules in
 `lib/meta/connectionsView.ts`, and the posting banner says automatic posting is
 unavailable when the app is unconfigured (`lib/posting/postingSetup.ts`). Worker publishing and the screen are **built and tested with a fake
-client only**. The **live Graph client and any live call are not built**, no Meta app or access token
-exists, and **no live call has been run**. The live connect/publish test was **not run**; it needs the
-owner's approved Meta access (Meta app, Business Verification and App Review). The live client still
-fails closed with `MetaAccessNotApproved`. #234 stays open.
+client only**. The **live Graph publishing client is built (2026-12-09)** and tested offline with an
+injected fetch: exact endpoint URLs, form bodies, error mapping and id guards, all with no
+network. No Meta app or access token exists, and **no live call has ever been run**. The live
+connect/publish test still needs the owner's approved Meta access (Meta app, Business Verification
+and App Review), and the live client still fails closed with `MetaAccessNotApproved` while the
+app credentials are missing. #234 stays open.
 Everything below is from Meta's own documentation on 2026-11-05 (Graph API v27.0); vendor blogs
 were not used.
 
@@ -761,7 +763,8 @@ Login, not both.
 ### Connect (#234, built)
 
 The backend and API exist, worker publishing is built (see below) and the `/connections` setup
-screen is built; the live Graph client is not built yet. Without app credentials the screen shows a
+screen is built; the live Graph clients are built (connect below, publishing in the next
+section) but never called live. Without app credentials the screen shows a
 "not available yet" state instead of a broken Connect button, so nothing calls Meta.
 
 - **Routes.** `POST /api/meta/connect` (owner-wide) returns the Facebook Login URL.
@@ -882,6 +885,48 @@ minutes. A re-read of the published media id, not a local flag, is what proves p
 Facebook Page: `POST /<page_id>/photos` with the public `url` and `caption`. The response includes
 the photo id and the post id (`id`, `post_id`). The page post permalink is
 `https://www.facebook.com/<post_id>`.
+
+### Live publishing client built — 2026-12-09
+
+`GraphMetaPublishingClient` in `lib/integrations/metaPublishing.ts` implements the same
+`MetaPublishingClient` the fake satisfies, over the documented REST endpoints above, and
+`liveMetaClient()` returns it whenever `metaGraphConfig()` sees `META_APP_ID`, `META_APP_SECRET`
+and a redirect base — the same state the `/connections` screen treats as configured. Without
+them every method still throws `MetaAccessNotApproved`, so nothing can mistake a missing
+integration for a published post. The shared transport is `graphRequest` in
+`lib/integrations/metaGraph.ts` (GET parameters in the query, POST parameters in the form body):
+the Page token, the caption and the image URL never appear in a URL. Stored ids are validated as
+Graph digit ids (a Page post id may carry one `_<digits>` part) before any network call, so a
+crafted id cannot alter the request path.
+
+Error mapping follows the worker's contract: code `190` is `MetaAuthError` (needs reconnect);
+`429`/`4`/`17`/`32`/`80001`/`80002` are `MetaRateLimited` (a numeric `Retry-After` header is
+honoured when present, otherwise the worker's bounded 60-second wait); other 4xx responses are
+`MetaRejected`; and network failures, timeouts, 5xx and 2xx responses without the documented id
+are `MetaAmbiguous` — never a fake refusal, and the caller never blindly resubmits.
+`getContainerStatus` maps `IN_PROGRESS`/`FINISHED`/`ERROR`/`EXPIRED` and treats an unrecognized
+value as still processing rather than risking a publish. A Page photo receipt prefers `post_id`
+(the permalink `https://www.facebook.com/<post_id>`) and falls back to the photo id without
+inventing a link. `getPostStatus` is kept working for a future reconcile step (no production
+caller yet): Instagram media expose `permalink`, Page posts `permalink_url`/`is_published`, so it
+tries the Instagram read first and falls back to the Page post fields on a field error.
+
+Unconfirmed until the #263 live test, and never silently assumed by the code:
+
+- Graph's `status_code` cannot distinguish a finished container from an already-published one
+  (published containers also read `FINISHED`, so the client never reports `published` from a
+  status read). The worker's resume therefore republishes the same container, relying on Meta's
+  documented behaviour that republishing a container does not create a second post and returns
+  the first post's id. The live test must confirm this.
+- Whether Instagram container endpoints accept the Page token (sent first, per the content
+  publishing guide) or require the long-lived User token.
+- Which rate-limit shape these endpoints actually return (error codes versus 429).
+
+`scripts/test-meta.ts` covers all of this against a scripted `fetch`: endpoint URLs, form bodies
+without tokens in URLs, container create/status/publish, Page photo receipts with and without
+`post_id`, the error table, id guards (no request for a crafted id), the post-status fallback,
+`listPages` through the shared connect client, and the unconfigured fail-closed client. No test
+can reach Meta.
 
 ### Worker publishing (#234, built)
 
@@ -1011,9 +1056,10 @@ Login rather than Meta's newer recommendation.
    `META_REDIRECT_URI` through deployment secrets; never commit them. `META_CONFIG_ID` is optional
    (it replaces the scope list with the permissions in a Login for Business configuration), and
    `META_GRAPH_VERSION` defaults to `v27.0`.
-7. The connect backend, worker publishing and setup screen are built; after approval, implement the
-   live Graph client, connect a real Page and record a `draft`-mode run. The live connect/publish
-   test has **not** been run and needs this approved Meta app.
+7. The connect backend, live Graph publishing client, worker publishing and setup screen are
+   built; after approval, set the env secrets above, connect a real Page and run the
+   owner-approved live test (development mode first, per #263 step 5). It has **not** been run
+   and needs this approved Meta app.
 
 ### Sources
 
