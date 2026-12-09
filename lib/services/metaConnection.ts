@@ -14,7 +14,8 @@ import { entitlementsFor } from "./entitlements";
 // Direct Meta connect (#234): Facebook Login for Business, a single-use state
 // bound to the signed-in owner, and the long-lived Page tokens the callback
 // receives. The long-lived User token is used only during the callback and is
-// never stored. Publishing is not wired to the worker in this slice.
+// never stored. Publishing lives in lib/services/postingWorker.ts, which reads
+// the stored Page token through getMetaPageCredentials.
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 type Deps = { fetchImpl?: typeof fetch; now?: () => number };

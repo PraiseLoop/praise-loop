@@ -29,9 +29,9 @@ function rejection<T>(run: () => Promise<T>, type: new (...args: never[]) => Err
 }
 
 async function main() {
-  // The live client exists only to fail closed until Meta App Review and Business
-  // Verification are complete. It must never look like a successful fake.
-  const live = liveMetaClient();
+  // Without app credentials the live client fails closed until Meta App Review
+  // and Business Verification are complete. It must never look like a fake.
+  const live = liveMetaClient({});
   await rejection(() => live.listPages("user-token"), MetaAccessNotApproved);
   await rejection(() => live.createInstagramContainer(PAGE, INPUT), MetaAccessNotApproved);
   await rejection(() => live.publishInstagramContainer(PAGE, "container"), MetaAccessNotApproved);
@@ -39,6 +39,119 @@ async function main() {
   await rejection(() => live.publishInstagramImage(PAGE, INPUT), MetaAccessNotApproved);
   await rejection(() => live.publishPagePhoto(PAGE, INPUT), MetaAccessNotApproved);
   await rejection(() => live.getPostStatus("post", PAGE), MetaAccessNotApproved);
+
+  // Configured, the live client is the real Graph client. Tested offline with a
+  // scripted fetch: exact endpoint URLs, form bodies and the error mapping the
+  // posting state machine depends on. No test can reach Meta.
+  const graphEnv = { META_APP_ID: "app-1", META_APP_SECRET: "secret-1", NEXTAUTH_URL: "https://dev.example.invalid" };
+  const GRAPH_PAGE: MetaPage = {
+    id: "1234567890123", name: "Synthetic Page", accessToken: "page-token-1",
+    instagramBusinessAccountId: "17895678901234567", tasks: ["CREATE_CONTENT"]
+  };
+  const graphCalls: { url: string; method: string; body: string | null }[] = [];
+  const graphResponses: Response[] = [];
+  const graphFetch = (async (input: URL | RequestInfo, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    graphCalls.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : null });
+    const response = graphResponses.shift();
+    if (!response) throw new Error("network");
+    return response;
+  }) as typeof fetch;
+  const graphResponse = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  const lastGraphCall = () => graphCalls[graphCalls.length - 1];
+  const graphForm = () => new URLSearchParams(lastGraphCall().body ?? "");
+  const graph = liveMetaClient(graphEnv, graphFetch);
+
+  // Instagram: the token, caption and image URL travel in the POST body, never the URL.
+  graphResponses.push(graphResponse(200, { id: "17901234567890123" }));
+  const { containerId: graphContainerId } = await graph.createInstagramContainer(GRAPH_PAGE, INPUT);
+  assert.equal(graphContainerId, "17901234567890123");
+  assert.equal(lastGraphCall().url, "https://graph.facebook.com/v27.0/17895678901234567/media");
+  assert.equal(lastGraphCall().method, "POST");
+  assert.equal(graphForm().get("image_url"), INPUT.imageUrl);
+  assert.equal(graphForm().get("caption"), INPUT.caption);
+  assert.equal(graphForm().get("access_token"), "page-token-1");
+  assert.ok(!lastGraphCall().url.includes("page-token-1"), "no token in the URL");
+
+  // Container status: the documented states map, and an unknown value stays safe.
+  graphResponses.push(graphResponse(200, { status_code: "IN_PROGRESS" }));
+  assert.deepEqual(await graph.getContainerStatus(GRAPH_PAGE, graphContainerId), { status: "in_progress", externalId: null, externalLink: null });
+  assert.equal(lastGraphCall().url.includes("17901234567890123?fields=status_code"), true);
+  graphResponses.push(graphResponse(200, { status_code: "FINISHED" }));
+  assert.equal((await graph.getContainerStatus(GRAPH_PAGE, graphContainerId)).status, "finished");
+  graphResponses.push(graphResponse(200, { status_code: "EXPIRED" }));
+  assert.equal((await graph.getContainerStatus(GRAPH_PAGE, graphContainerId)).status, "expired");
+  graphResponses.push(graphResponse(200, { status_code: "UNRECOGNIZED" }));
+  assert.equal((await graph.getContainerStatus(GRAPH_PAGE, graphContainerId)).status, "in_progress");
+
+  // Publish: creation_id in the body, the media id in the receipt.
+  graphResponses.push(graphResponse(200, { id: "17900011122233344" }));
+  assert.deepEqual(await graph.publishInstagramContainer(GRAPH_PAGE, graphContainerId), {
+    provider: "meta", externalId: "17900011122233344", status: "published"
+  });
+  assert.equal(lastGraphCall().url, "https://graph.facebook.com/v27.0/17895678901234567/media_publish");
+  assert.equal(graphForm().get("creation_id"), graphContainerId);
+
+  // Facebook Page photo: post_id builds the receipt and the permalink.
+  graphResponses.push(graphResponse(200, { id: "123998877", post_id: "1234567890123_4567890" }));
+  assert.deepEqual(await graph.publishPagePhoto(GRAPH_PAGE, INPUT), {
+    provider: "meta", externalId: "1234567890123_4567890", status: "published",
+    externalLink: "https://www.facebook.com/1234567890123_4567890"
+  });
+  assert.equal(lastGraphCall().url, "https://graph.facebook.com/v27.0/1234567890123/photos");
+  assert.equal(graphForm().get("url"), INPUT.imageUrl);
+  // Without post_id the photo id is the receipt and no link is invented.
+  graphResponses.push(graphResponse(200, { id: "123998877" }));
+  assert.deepEqual(await graph.publishPagePhoto(GRAPH_PAGE, INPUT), {
+    provider: "meta", externalId: "123998877", status: "published", externalLink: null
+  });
+
+  // The error contract the posting state machine depends on.
+  graphResponses.push(graphResponse(400, { error: { code: 190, message: "token expired" } }));
+  await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaAuthError);
+  graphResponses.push(graphResponse(400, { error: { code: 80002, error_subcode: 2207042 } }));
+  assert.equal((await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaRateLimited) as unknown as MetaRateLimited).retryAfterMs, 60_000);
+  graphResponses.push(graphResponse(429, { error: { code: 4, message: "rate limit" } }, { "retry-after": "30" }));
+  assert.equal((await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaRateLimited) as unknown as MetaRateLimited).retryAfterMs, 30_000);
+  graphResponses.push(graphResponse(500, { error: { code: 2, message: "transient" } }));
+  await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaAmbiguous);
+  graphResponses.push(graphResponse(400, { error: { code: 200, message: "permission denied" } }));
+  await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaRejected);
+  // A network failure is ambiguous, never a fake refusal.
+  graphResponses.length = 0;
+  await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaAmbiguous);
+  // A 2xx without the documented id is ambiguous too.
+  graphResponses.push(graphResponse(200, { ok: true }));
+  await rejection(() => graph.publishPagePhoto(GRAPH_PAGE, INPUT), MetaAmbiguous);
+  graphResponses.push(graphResponse(200, { ok: true }));
+  await rejection(() => graph.createInstagramContainer(GRAPH_PAGE, INPUT), MetaAmbiguous);
+
+  // A crafted id is refused before any network call.
+  const graphCallsBefore = graphCalls.length;
+  await rejection(() => graph.createInstagramContainer({ ...GRAPH_PAGE, instagramBusinessAccountId: "../me" }, INPUT), MetaRejected);
+  assert.equal(graphCalls.length, graphCallsBefore, "no request for an invalid id");
+
+  // Post status read-back: the Instagram permalink first, Page post fields as fallback.
+  graphResponses.push(graphResponse(200, { permalink: "https://www.instagram.com/p/synthetic/" }));
+  assert.deepEqual(await graph.getPostStatus("17900011122233344", GRAPH_PAGE), {
+    status: "published", externalLink: "https://www.instagram.com/p/synthetic/", sentAt: null, errorMessage: null
+  });
+  graphResponses.push(graphResponse(400, { error: { code: 100, message: "Tried accessing nonexistant field: permalink" } }));
+  graphResponses.push(graphResponse(200, { permalink_url: "https://www.facebook.com/1234567890123_4567890", is_published: true }));
+  assert.deepEqual(await graph.getPostStatus("1234567890123_4567890", GRAPH_PAGE), {
+    status: "published", externalLink: "https://www.facebook.com/1234567890123_4567890", sentAt: null, errorMessage: null
+  });
+
+  // listPages is the connect call through the shared Graph client.
+  graphResponses.push(graphResponse(200, {
+    data: [{
+      id: "1234567890123", name: "Synthetic Page", access_token: "page-token-1",
+      instagram_business_account: { id: "17895678901234567" }, tasks: ["CREATE_CONTENT"]
+    }],
+    paging: {}
+  }));
+  assert.deepEqual(await graph.listPages("user-token-1"), [GRAPH_PAGE]);
 
   // Connect step: the fake lists the Pages a long-lived User token can see, and
   // refuses a missing or revoked token the way Meta does.
@@ -137,10 +250,10 @@ async function main() {
   assert.deepEqual(fbCalls.calls, [{ method: "facebook", pageId: PAGE.id }]);
 
   // A live adapter cannot publish without access.
-  const liveAdapter = new MetaSchedulerAdapter({ target: "instagram", page: PAGE, client: liveMetaClient() });
+  const liveAdapter = new MetaSchedulerAdapter({ target: "instagram", page: PAGE, client: liveMetaClient({}) });
   await rejection(() => liveAdapter.submitPost(PAYLOAD), MetaAccessNotApproved);
 
-  console.log("Meta publishing stub, fake adapter and scheduler contract tests passed");
+  console.log("Meta publishing fake adapter, live Graph client and scheduler contract tests passed");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
