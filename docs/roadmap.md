@@ -5,7 +5,7 @@ promise: the GitHub issues are the source of truth for scope and acceptance crit
 and this file says which ones to take, in what order, and what is waiting on the owner.
 **Update it in the same PR that finishes or reshapes an item** (see the last section).
 
-Last updated: 2026-12-09 (live Meta Graph publishing client built and offline-tested against the documented REST endpoints; the unconfigured client still fails closed and no live call has been run, #234; This Week split into This Week / Results / Schedule → Past, daily Google chart with a metric switch, four-tab phone bar with Brand in the profile menu; Expo app follow-up deferred, #330; the Results route test now compares against today instead of the fixed November instant it was written with, which made CI fail once the calendar moved on; Google profile performance shipped and the owner live test passed on dev (89 days of all four metrics, data one day behind), #323; Results card built on This Week with a period switch, #322; results plan: Results card, Google profile performance and a tracked link, #322, #323, #324; Google Business Profile posts feasibility checked and offline client built, #312 part 1; posting-day reminders built on the owner's posting slots with a card link and opt-out, #310; desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
+Last updated: 2026-12-09 (#263 moved from not-pursued to the next owner task after the live Meta Graph publishing client landed, #336, and its issue now carries the "Current state" checklist; live Meta Graph publishing client built and offline-tested against the documented REST endpoints; the unconfigured client still fails closed and no live call has been run, #234; This Week split into This Week / Results / Schedule → Past, daily Google chart with a metric switch, four-tab phone bar with Brand in the profile menu; Expo app follow-up deferred, #330; the Results route test now compares against today instead of the fixed November instant it was written with, which made CI fail once the calendar moved on; Google profile performance shipped and the owner live test passed on dev (89 days of all four metrics, data one day behind), #323; Results card built on This Week with a period switch, #322; results plan: Results card, Google profile performance and a tracked link, #322, #323, #324; Google Business Profile posts feasibility checked and offline client built, #312 part 1; posting-day reminders built on the owner's posting slots with a card link and opt-out, #310; desktop Post now saves the image, copies the caption and links to Meta Business Suite and instagram.com, #311; Buffer removed and automatic posting shown as planned, #29; output plan: share sheet with reminders and a desktop fallback, Google Business Profile posts as the first automatic channel, Meta parked, #310, #311, #312, #313; review-text reuse question closed and sync moved to built, #46; owner Google live test passed on dev, reconnect clears old sync stats and the dev seed no longer fakes a connection, #46; Google Business Profile worker schedule built and review sync marked shipped, #46 part 3; API access approved, live client and the owner connect/location picker/status UI built, #264, #46; CI triggers the dev stack redeploy after images are pushed; demo accounts reset on dev deploys, #300; Google Takeout format confirmed on a real export, #233; website privacy policy: real backups and Apify, no lawyer review; legal pages: the app links to praiseloop.ca, #292; public privacy, terms and support pages, #262; set a password while signed in and breached-password check, #286; sign out of all other devices, #285). Trackers: #225 (billing and the paid pilot), #271 (owner
 approvals, order and costs), #99 (native app, parked).
 
 **Current strategy: validate on the web first, for $0** (decided 2026-11-10, see
@@ -93,9 +93,12 @@ Instagram and Facebook post stats need Meta approval and are not pursued. The Re
 below adds the tracked link.
 
 
-**Getting posts out (decided 2026-11-29, see decisions.md):** owners post through the phone
+**Getting posts out (updated 2026-12-09, see decisions.md):** owners post through the phone
 share sheet; PraiseLoop makes that quick and reminds them. Automatic posting comes first through
-Google Business Profile posts, which need no Meta approval. Meta approval is not being pursued for now.
+Google Business Profile posts, which need no Meta approval. Direct Instagram/Facebook publishing
+(#234) is fully built, including the live Graph publishing client (#336), and the owner decided
+on 2026-12-09 to pursue Meta approval: #263 is the next owner task, and its "Current state"
+section is the exact answer to "what is next" for automatic posting.
 
 1. **#312 Google Business Profile posts:** part 1 done 2026-11-29: feasible. The v4 local
    posts endpoint is live, the `business.manage` scope owners already grant covers it, and an
@@ -106,10 +109,11 @@ Google Business Profile posts, which need no Meta approval. Meta approval is not
    on the card, then an owner-approved live test. The first automatic posting feature.
 2. **#324 tracked PraiseLoop link:** a per-business link (small page or redirect) that counts
    taps without cookies, for the Instagram bio and Facebook captions. Open questions in the issue.
-3. **Parked:** #234 direct Instagram/Facebook publishing (built and offline-tested, including
-   the live Graph client; the live test needs #263, which the owner is not pursuing for now)
-   and #313 a Meta-approved posting service (only if pilot owners find the share-sheet paste
-   step too much).
+3. **#234 direct Instagram/Facebook publishing:** built and offline-tested end to end,
+   including the live Graph publishing client (#336, 2026-12-09). No code work is parked; the
+   only remaining work is the owner checklist #263 and its development-mode live test (see
+   #263's "Current state" section). #313, a Meta-approved posting service, stays parked as the
+   fallback if pilot owners find the share-sheet paste step too much.
 4. **Parked until the web pilot is validated:** the native app's device checks and store
    release (#85, #86, #87, #89 device runs; #270), the phone password sign-in UI (#286, bearer
    route already exists), #95 store subscriptions, and every paid approval (#265 Apple, #266
@@ -128,8 +132,10 @@ The full ordered list with steps and costs is **#271**. In short:
   Google sign-in check; #90 production hosting; the invite-gate env below.
 - **Optional during validation (free, slow):** #222 Stripe account, CAD product and tax setup
   (Business price stays unset until then).
-- **Not pursued for now (decided 2026-11-29):** #263 Meta verification and App Review (the gate
-  for #234's live test).
+- **Next up (decided 2026-12-09):** #263 Meta verification and App Review (the gate for
+  #234's live test). The live Graph publishing client is built and offline-tested (#336), so the
+  remaining work is #263's checklist and its step-5 development-mode live test; #263's "Current
+  state" section lists the exact next actions and the env secrets.
 - **Parked until validated:** #261 individual/organization and D-U-N-S, #265 Apple ($99 USD
   a year), #266 Google Play ($25 USD once), #267 push credentials, #268 Sign in with Apple
   setup, #270 store listings and testing, #269 Microsoft publisher verification.
