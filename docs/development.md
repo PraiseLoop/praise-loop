@@ -254,8 +254,8 @@ Meta.
 - `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI` (or an https `NEXTAUTH_URL`) and
   `CREDENTIAL_ENCRYPTION_KEY` on web, plus the owner's approved app and Page. Meta must be able to
   fetch `https://<host>/api/public-media/<token>.jpg` from the internet; on the home dev stack the
-  Cloudflare rule that limits `dev.praiseloop.ca` to the home network must also allow
-  `/api/public-media/`. A plain `http://localhost` setup fails with `media_url_unavailable`.
+  Cloudflare rule already allows this, so no change is needed
+  ([current rule](#cloudflare-access-rule-for-devpraiseloopca)). A plain `http://localhost` setup fails with `media_url_unavailable`.
 - `APP_ENV=dev` on web and worker for verbose logs (optional).
 - The owner's effective plan must be **Pro or Business**. `automaticPosting` is false on Free and
   on an expired plan, so a queued post is refused before any provider call.
@@ -466,6 +466,29 @@ owner runs them.
 4. Verify from outside the home network (phone on mobile data):
    `curl -I https://praise.example.com/` works, and
    `nc -vz <home public IP> 3000 5432 6379` is refused.
+
+### Cloudflare access rule for dev.praiseloop.ca
+
+Checked in the Cloudflare dashboard on 2026-12-24. The `praiseloop.ca` zone has one custom rule
+(**Security > Security rules**), action **Block**, status **Active**, named
+`dev.praiseloop.ca: home IP only, except /api/mobile/ and /api/public-media/`:
+
+```text
+(http.host eq "dev.praiseloop.ca" and not ip.src eq <home IP> and not
+starts_with(http.request.uri.path, "/api/mobile/") and not
+starts_with(http.request.uri.path, "/api/public-media/"))
+```
+
+| Path on `dev.praiseloop.ca` | From the home IP | From anywhere else |
+| --- | --- | --- |
+| `/api/mobile/*` (the phone's bearer-token API) | allowed | allowed |
+| `/api/public-media/*` (images Meta fetches when posting) | allowed | allowed |
+| everything else | allowed | blocked |
+
+Both exceptions are in place, so a Meta posting test needs **no Cloudflare change**. Edit the rule
+only when the home IP changes (the web side is locked out until then) or another path must be
+public, and update this section at the same time. The real IP is only in Cloudflare; keep it out
+of the repo.
 
 ### One-file stack for Dockhand, Portainer and similar
 
