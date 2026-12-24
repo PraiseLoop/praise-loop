@@ -4,6 +4,7 @@ import { errorFields, log } from "../log";
 import {
   liveMetaClient,
   META_CREATE_TASKS,
+  MetaAccessNotApproved,
   MetaAmbiguous,
   MetaAuthError,
   MetaRateLimited,
@@ -424,6 +425,12 @@ async function submitMeta(reserved: Reserved, now: () => number, deps: PostingDe
     if (error instanceof MetaConnectionError) {
       const code = error.code === "needs_reconnect" ? "needs_reconnect" : "not_connected";
       await finish((c) => settle(c, reserved.draftId, ["submitting"], "error", "failed", { errorCode: code, revoke: true, provider: "meta" }));
+      return "failed";
+    }
+    if (error instanceof MetaAccessNotApproved) {
+      // This process has no Meta app credentials, so no request was made and nothing
+      // can be live. A retry cannot help until the deployment is fixed.
+      await finish((c) => settle(c, reserved.draftId, ["submitting"], "error", "failed", { errorCode: "not_configured", revoke: true, provider: "meta" }));
       return "failed";
     }
     if (error instanceof MetaRateLimited) {

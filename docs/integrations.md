@@ -1053,7 +1053,7 @@ Login rather than Meta's newer recommendation.
 5. Prepare one Page with a linked Instagram professional account, complete PPA/2FA, and confirm
    the owner can create content on the Page.
 6. Set `META_APP_ID`, `META_APP_SECRET`, `CREDENTIAL_ENCRYPTION_KEY` and either `NEXTAUTH_URL` or
-   `META_REDIRECT_URI` through deployment secrets; never commit them. `META_CONFIG_ID` is optional
+   `META_REDIRECT_URI` through deployment secrets, on **both** web and worker; never commit them. `META_CONFIG_ID` is optional
    (it replaces the scope list with the permissions in a Login for Business configuration), and
    `META_GRAPH_VERSION` defaults to `v27.0`.
 7. The connect backend, live Graph publishing client, worker publishing and setup screen are

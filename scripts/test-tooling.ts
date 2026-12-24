@@ -82,6 +82,14 @@ for (const service of ["migrate", "web", "worker", "postgres"]) {
     assert.ok(have.has(name), `docker-compose.standalone.yml ${service} is missing ${name}, which docker-compose.yml passes`);
   }
 }
+// The worker sends the posts, so the Meta app settings web connects with must reach it too (#263): without them every
+// live post fails even though connecting works.
+for (const [file, text] of [["docker-compose.yml", baseCompose], ["docker-compose.standalone.yml", standalone]] as const) {
+  const have = new Set(envNames(serviceBlock(text, "worker")));
+  for (const name of ["META_APP_ID", "META_APP_SECRET", "META_REDIRECT_URI", "META_GRAPH_VERSION", "CREDENTIAL_ENCRYPTION_KEY", "POSTING_MODE", "NEXTAUTH_URL"]) {
+    assert.ok(have.has(name), `${file}: worker is missing ${name}, which publishing to Meta needs`);
+  }
+}
 // Container logs rotate (3 files of 10 MB per service) so they cannot fill the disk and old lines are deleted
 // automatically; the published privacy policy states this. Every service in the production-style stacks needs it.
 const servicesIn = (text: string): string[] => {
