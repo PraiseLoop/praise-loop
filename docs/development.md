@@ -252,7 +252,9 @@ Meta.
   `POSTING_MODE` is unset, so existing deployments keep their behaviour; set the new name on both
   services. `off` is the safe default.
 - `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI` (or an https `NEXTAUTH_URL`) and
-  `CREDENTIAL_ENCRYPTION_KEY` on web, plus the owner's approved app and Page. Meta must be able to
+  `CREDENTIAL_ENCRYPTION_KEY` on **both** web and worker (web connects the Page, the worker sends the
+  post), plus the owner's approved app and Page. Check that `worker_started` logs
+  `metaConfigured: true` first; if it is false, posts fail with `not_configured` and nothing is sent. Meta must be able to
   fetch `https://<host>/api/public-media/<token>.jpg` from the internet; on the home dev stack the
   Cloudflare rule already allows this, so no change is needed
   ([current rule](#cloudflare-access-rule-for-devpraiseloopca)). A plain `http://localhost` setup fails with `media_url_unavailable`.

@@ -149,6 +149,11 @@ services:
       - POSTING_MODE=${POSTING_MODE:-}
       # Legacy gate, read only when POSTING_MODE is empty.
       - BUFFER_POSTING_MODE=${BUFFER_POSTING_MODE:-off}
+      # Direct Meta publishing (#234): the worker sends the posts, so it needs its own copy.
+      - META_APP_ID=${META_APP_ID:-}
+      - META_APP_SECRET=${META_APP_SECRET:-}
+      - META_REDIRECT_URI=${META_REDIRECT_URI:-}
+      - META_GRAPH_VERSION=${META_GRAPH_VERSION:-v27.0}
       - APP_ENV=${APP_ENV:-prod}
       - LOG_LEVEL=${LOG_LEVEL:-}
     volumes: ["generated_media:/app/private-media"]

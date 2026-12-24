@@ -10,6 +10,7 @@ import { encryptCredential } from "../lib/integrations/credentials";
 import {
   FACEBOOK_CAPTION_LIMIT,
   INSTAGRAM_CAPTION_LIMIT,
+  liveMetaClient,
   MetaAuthError,
   MetaRateLimited,
   MetaRejected,
@@ -299,6 +300,18 @@ async function main() {
       assert.deepEqual([row.state, row.error_code, row.image_token_hash], ["error", "rejected", null]);
       assert.equal(await status(s.draft), "failed");
       await reset();
+
+      // 4b. A worker without the Meta app settings makes no request, so the post is a plain
+      // failure for either target, never "check Facebook to see if it was posted" (#263).
+      for (const target of ["facebook", "instagram"] as const) {
+        s = await seed({ target });
+        result = await postingTick({ mode: "live", env: ENV, now: () => clock, meta: { client: liveMetaClient({}) } });
+        assert.deepEqual([result.failed, result.unknown, result.requeued], [1, 0, 0], target);
+        row = await claim(s.draft);
+        assert.deepEqual([row.state, row.error_code, row.image_token_hash], ["error", "not_configured", null], target);
+        assert.equal(await status(s.draft), "failed");
+        await reset();
+      }
 
       // 5. A revoked current token marks the Page for reconnect and never retries in a loop.
       s = await seed();

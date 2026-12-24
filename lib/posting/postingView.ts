@@ -32,6 +32,7 @@ const POSTING_ERRORS: Record<string, string> = {
   needs_reconnect: "Instagram or Facebook needs to be reconnected.",
   no_connection: "Instagram or Facebook isn’t connected for this business.",
   not_connected: "Instagram or Facebook isn’t connected for this business.",
+  not_configured: "Automatic posting isn’t fully set up on our side yet. This post wasn’t sent.",
   no_channel: "No Instagram or Facebook account is chosen for this business.",
   rejected: "Instagram or Facebook didn’t accept this post.",
   page_cannot_publish: "The Facebook Page doesn’t allow this app to publish.",
