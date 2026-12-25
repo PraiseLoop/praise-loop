@@ -26,7 +26,7 @@ export default tseslint.config(
   },
   {
     // Test scripts stub modules by replacing require()'d exports.
-    files: ["scripts/test-*.ts"],
+    files: ["tests/**/*.ts"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
 );

@@ -112,7 +112,7 @@ callback and the phone token routes enforce the same rule.
 - Refusals are logged as `signup_refused` with the provider and a 12-character SHA-256 prefix of
   the normalised address (or no address for Apple), never the address, and never the allow-list.
 
-`scripts/test-invite-signup.ts` covers invited and uninvited Google, email and Microsoft
+`tests/integration/invite-signup.test.ts` covers invited and uninvited Google, email and Microsoft
 creation, Apple with a listed address, a relay address and no address, an existing unlisted
 owner and a second linked method, open mode, an invalid mode, identical email-request replies
 and the logs. There is no schema change.
@@ -183,12 +183,12 @@ confirmation screens say that a web subscription is cancelled for the owner and
 that an App Store or Google Play subscription is not; they explain where to
 cancel it. A provider webhook that arrives after the owner is gone is
 acknowledged with `ignored: true` and records nothing, so it cannot recreate a
-subscription or plan row. `scripts/test-account-deletion.ts` covers owner A/B
+subscription or plan row. `tests/integration/account-deletion.test.ts` covers owner A/B
 isolation, every owner/business table including an information-schema scan, media
 removal and traversal, confirmation failures, cancelling every live status,
 store-only and no-subscription owners, a failed cancel that leaves the account
 and sessions intact, retry after a partial cancel, an unknown provider and
-immediate 401s. `scripts/test-billing.ts` covers the late event.
+immediate 401s. `tests/integration/billing.test.ts` covers the late event.
 
 `TEST_DATABASE_URL=postgres://... npm test` runs disposable-schema A/B ownership,
 media, limits, expiry/revocation and cross-origin tests. Anonymous tests inventory
@@ -304,7 +304,7 @@ calls `signInWithIdentity` with `provider = 'apple'` exactly like the phone.
   the owner whose browser started it: an Apple address (including a relay) always
   creates or returns its own Apple owner. Linking a second method while signed in
   is the explicit `POST /api/account/methods` path above.
-- `scripts/test-apple-web.ts` covers the JWT shape/claims/expiry and signature,
+- `tests/integration/apple-web.test.ts` covers the JWT shape/claims/expiry and signature,
   the provider being hidden when any value is missing, the form_post cookie
   attributes, a new owner from an Apple subject, reuse of the same subject,
   no email linking even for a matching private-relay address, and the invite gate
@@ -449,8 +449,8 @@ impersonate an owner or attach a method through a hidden route. Merging two
 owners after an address was reassigned remains an operator task, not something
 the sign-in code does automatically.
 
-`scripts/test-auth-linking.ts` covers link, reject, unlink-last and the races;
-`scripts/test-mobile-google.ts` keeps the existing Google exchange behaviour.
+`tests/integration/auth-linking.test.ts` covers link, reject, unlink-last and the races;
+`tests/integration/mobile-google.test.ts` keeps the existing Google exchange behaviour.
 
 Email one-time code (#157): the second way in, for owners whose organization does not
 use Google. No password is stored and the only requirement is that the owner can read
@@ -634,17 +634,17 @@ with the obviously synthetic password `synthetic-demo-password-159` and the same
 synthetic data path as the other demo owners. The password is documentation, not
 a secret, and the seeder hashes it with the production code.
 
-**Tests.** `scripts/test-password-auth.ts` covers the hash parameters and their
+**Tests.** `tests/integration/password-auth.test.ts` covers the hash parameters and their
 storage, custom stored parameters still verifying, password length rules,
 verified-email sign-up, the invite gate, the #156 linking rule, identical
 unknown-address/wrong-password responses, web and phone sessions, the new-sign-in
 alert, account lock and its email and backoff, the per-IP block, reset expiry,
 supersession and single use, session invalidation on reset and change, and a scan
 proving no plaintext password reaches the database or captured logs.
-`scripts/test-password-set.ts` covers the set-password happy path, the step-up
+`tests/integration/password-set.test.ts` covers the set-password happy path, the step-up
 requirement, an owner with no verified address, an address another owner already
 holds, an owner who already has a password, and the breach check at sign-up,
-reset, change and set. `scripts/test-password-breach.ts` covers the prefix-only
+reset, change and set. `tests/unit/password-breach.test.ts` covers the prefix-only
 range request, a match, Add-Padding zero-count entries, timeout/HTTP/network
 fail-open, the switch off, and logs that never contain the password or hash. Both
 inject a fake fetcher; no test calls Have I Been Pwned.
@@ -682,7 +682,7 @@ risk in [decisions.md](decisions.md); it does not stop whoever holds the mailbox
   deleted.
 - **Sign out of all other devices.** The email tells the owner to use the action on `/account` when a
   sign-in was not them; see the next section.
-- **Tests.** `scripts/test-signin-alerts.ts` covers the template and User-Agent description, each web
+- **Tests.** `tests/integration/signin-alerts.test.ts` covers the template and User-Agent description, each web
   and phone sign-in path, no alert on refresh, verified-recipient selection, the ten-minute limit
   (including concurrent sign-ins), and a failed send that leaves the session working and logs no
   address or token.
@@ -718,7 +718,7 @@ strong protection: whoever holds the mailbox can also receive the step-up code.
   the request route and helper answer `403 { "error": "sign_in_again" }`, and verify does too.
 - The reusable web form is `app/ui/StepUpCodeForm.tsx`; `BillingActions` and
   `SignOutOtherDevices` use it. Neither the code nor the address is logged.
-  `scripts/test-step-up.ts` covers correct, wrong, expired and exhausted
+  `tests/integration/step-up.test.ts` covers correct, wrong, expired and exhausted
   codes, throttling, another owner's code, the two purposes not being interchangeable, the
   ten-minute expiry, another session not being marked, sign-out, the no-address fallback and
   anonymous requests.
@@ -747,7 +747,7 @@ by Expo's `DeviceNotRegistered` cleanup.
 The web action lives in `app/account/SignOutOtherDevices.tsx` inside the sign-in methods section on
 `/account`. It mounts the shared `StepUpCodeForm` before calling the route and shows
 "Signed out N other session(s)". The button is a 44px `.pl-btn`, so it follows the phone-width rules
-(#276). `scripts/test-sign-out-all.ts` covers the cookie and bearer paths, both session kinds, the
+(#276). `tests/integration/sign-out-all.test.ts` covers the cookie and bearer paths, both session kinds, the
 current session surviving, another owner's sessions, the step-up requirement, anonymous `401`,
 no token in logs, the owner-level push token and a repeat run. No migration was needed.
 
@@ -789,7 +789,7 @@ verified Google identity account linking depends on. Migration 016 adds
 `auth_users.name_source`; a name the owner sets is never overwritten by a later
 provider sign-in on the web or the phone, while an empty name may still be filled
 from Google. Both cookie and `Authorization: Bearer` sessions use the same guard,
-so a request only ever reads or writes the session's own owner. `scripts/test-profile.ts`
+so a request only ever reads or writes the session's own owner. `tests/integration/profile.test.ts`
 covers provider, missing, edited and sign-in-after-edit names.
 
 When the session ends (#137): the server side above is unchanged; every protected route
@@ -812,7 +812,7 @@ answers 401. The clients now act on it.
   its errors to `useSession().handleError`, which deletes the keychain token and returns to
   sign-in, where a "Your session ended" banner explains why (not shown after a deliberate
   sign-out).
-- Tests: `scripts/test-session-expiry.ts` (decision logic, the wrapper, and an expired cookie
+- Tests: `tests/integration/session-expiry.test.ts` (decision logic, the wrapper, and an expired cookie
   session and revoked mobile token against the real drafts and import routes) and
   `mobile/__tests__/sessionExpiry.test.ts`. No browser test was added, so the redirect itself
   is covered only by the wrapper tests with a fake `navigate`.

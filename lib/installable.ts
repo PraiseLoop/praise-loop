@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 // Installable-web-app identity (#273). Keep the colours in step with
-// `--pl-green` and `--pl-ground` in app/globals.css; scripts/test-installable.ts
+// `--pl-green` and `--pl-ground` in app/globals.css; tests/unit/installable.test.ts
 // checks that they still match.
 export const PWA_NAME = "PraiseLoop";
 export const PWA_DESCRIPTION = "Turn your best customer reviews into ready-to-post social content";
