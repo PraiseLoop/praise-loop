@@ -3,9 +3,9 @@ import type { PostStatusReceipt, SchedulePayload, ScheduleReceipt, SchedulerAdap
 
 // Direct Instagram professional-account and Facebook Page publishing (#234).
 // Feasibility is recorded in docs/integrations.md. The Graph client below makes
-// real REST calls but is tested offline with an injected fetch; no live call has
-// been run, and Advanced Access needs Meta App Review and Business Verification
-// (#263 owner tasks). Without app credentials every live call still fails closed
+// real REST calls and is tested offline with an injected fetch. One supervised
+// Facebook Page post ran live on 2026-12-24; Instagram has not. Advanced Access
+// needs Meta App Review and Business Verification (#263 owner tasks). Without app credentials every live call still fails closed
 // with MetaAccessNotApproved, and POSTING_MODE gates every submission.
 export type MetaTarget = "instagram" | "facebook";
 
@@ -189,14 +189,14 @@ type GraphMetaOptions = { config: MetaGraphConfig; fetchImpl?: typeof fetch; tim
 
 /**
  * The live client against the documented REST endpoints, built for the #263
- * development-mode test and post-approval use. Tested offline with an injected
- * fetch only; no live call has been run. POST parameters — including the Page
+ * development-mode test and post-approval use. Automated tests inject a fetch;
+ * the Page photo path also passed one live test on 2026-12-24. POST parameters — including the Page
  * token, caption and image URL — travel in the form body, never the URL.
  * Publish responses without the documented id, network failures, timeouts and
  * 5xx are ambiguous: the worker resumes an Instagram claim from its committed
  * container id and never resubmits a Facebook photo. Republishing the same
  * container must return the first post's id; that documented behaviour is
- * unconfirmed until the #263 live test, and nothing here assumes it silently.
+ * unconfirmed until a live Instagram test (#263), and nothing here assumes it silently.
  */
 export class GraphMetaPublishingClient implements MetaPublishingClient {
   constructor(private readonly options: GraphMetaOptions) {}
@@ -318,8 +318,7 @@ export class GraphMetaPublishingClient implements MetaPublishingClient {
  * The production client. Without app credentials every method fails closed with
  * `MetaAccessNotApproved`; configured, it builds the live Graph client above.
  * The POSTING_MODE gate, the owner's scheduled slot and the `automaticPosting`
- * plan limit still stand between this client and a real post, and no live call
- * has been run (#263).
+ * plan limit still stand between this client and a real post.
  */
 export function liveMetaClient(
   env: Record<string, string | undefined> = process.env,
