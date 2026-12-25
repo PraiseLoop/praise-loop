@@ -136,7 +136,8 @@ The full ordered list with steps and costs is **#271**. In short:
 - **Next up (decided 2026-12-09):** #263 Meta verification and App Review. The Meta app is created
   and set up on dev, and step 5 passed for Facebook on 2026-12-24. Next: link an Instagram
   professional account and repeat step 5 for Instagram, record the App Review screencasts, then
-  start Business Verification. A Facebook-only App Review is a possible smaller first step.
+  start Business Verification. A Facebook-only App Review is a possible
+  smaller first step; its draft and blockers are in [meta-app-review.md](meta-app-review.md).
 - **Parked until validated:** #261 individual/organization and D-U-N-S, #265 Apple ($99 USD
   a year), #266 Google Play ($25 USD once), #267 push credentials, #268 Sign in with Apple
   setup, #270 store listings and testing, #269 Microsoft publisher verification.
