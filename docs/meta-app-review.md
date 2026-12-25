@@ -10,8 +10,7 @@ at the end); check them again before submitting.
 | Blocker | Why it matters | Who |
 | --- | --- | --- |
 | No address reviewers can reach | Meta rejects the whole submission if it cannot test the app. `dev.praiseloop.ca` is blocked outside the owner's home. Needs production hosting (#90) or a review environment, with its own redirect address and a review login | Owner and code |
-| Business Verification | Meta says the business must be registered with local authorities, and Advanced Access needs a verified business. The help pages do not mention sole proprietors. Check Security Center for "Start verification" or "Ineligible" | Owner |
-| Privacy policy does not mention Meta | The published policy still describes Buffer and says nothing about Facebook data, Page tokens or posting to a Page | Website repo |
+| Business Verification | Meta says the business must be registered with local authorities, and Advanced Access needs a verified business. The help pages do not mention sole proprietors. Security Center showed "Eligible for verification" on 2026-12-25; not started, because it needs a registration document | Owner |
 | `pages_read_engagement` recording | Meta expects the app to show content read from a Page post. PraiseLoop reads Page details but never shows a post back | Code (below) |
 | `pages_manage_posts` recording | Meta expects creating, editing **and** deleting a post. PraiseLoop only creates | Code (below) |
 
@@ -96,7 +95,7 @@ review environment, and the review account needs a plan that includes automatic 
 ## App settings to complete
 
 - [ ] App icon, 1024×1024, with no Meta logos
-- [ ] Privacy policy URL, after the policy covers Facebook
+- [ ] Privacy policy URL: `https://praiseloop.ca/privacy/` (covers Facebook since 2026-12-25)
 - [ ] User data deletion: the pages read do not mention this field, so check the dashboard.
       PraiseLoop has account deletion and an in-app **Disconnect** that removes stored Page tokens
 - [ ] Category and a contact email that is read
@@ -121,7 +120,7 @@ These are legal statements, so the owner must answer them. Meta asks for:
 
 1. Check whether Business Verification is available for this business.
 2. Decide on the product gap, and build it if yes.
-3. Set up the reviewable environment and update the privacy policy.
+3. Set up the reviewable environment. (The privacy policy was updated on 2026-12-25.)
 4. Reduce the requested permissions to the three above and repeat the live test there.
 5. Record, complete the app settings, submit. Meta says to expect a decision within a week. Keep the
    app in Development mode until approval.

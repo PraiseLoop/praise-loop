@@ -19,6 +19,7 @@ import {
   verifyPassword
 } from "../lib/passwordAuth";
 import { flushSignInAlerts } from "../lib/signInAlerts";
+import { THROTTLE_RETENTION_MS, throttleCleanupTick } from "../lib/services/throttleCleanup";
 
 const ORIGIN = "http://localhost:3000";
 
@@ -335,6 +336,29 @@ async function main() {
       assert.ok(Number(blocked.headers.get("retry-after")) > 0);
       assert.equal((await client.query("SELECT count(*) n FROM password_throttle WHERE bucket LIKE 'signin:ip:203.0.113.70'")).rows[0].n, "1", "the IP block lives in Postgres");
       assert.equal((await signinRoute(web("/api/auth/password/signin", { email: "new-password@example.invalid", password: PASSWORD_A }, { "cf-connecting-ip": "203.0.113.71" }))).status, 200, "another IP is unaffected");
+
+      // --- Throttle retention (#342): old IP records do not pile up -------
+      await client.query("DELETE FROM password_throttle");
+      const cleanupNow = Date.now();
+      const past = (ms: number) => new Date(cleanupNow - THROTTLE_RETENTION_MS + ms);
+      for (const [bucket, updated, blockedUntil] of [
+        ["signin:ip:203.0.113.80", past(-1000), null],
+        ["reset:ip:203.0.113.81", past(-1000), past(0)],
+        ["signin:ip:203.0.113.82", past(1000), null],
+        ["signin:ip:203.0.113.83", past(-1000), new Date(cleanupNow + 60_000)]
+      ] as const) {
+        await client.query(
+          "INSERT INTO password_throttle(bucket,failures,window_started_at,updated_at,blocked_until) VALUES($1,1,$2,$2,$3)",
+          [bucket, updated, blockedUntil]
+        );
+      }
+      assert.deepEqual(await throttleCleanupTick(cleanupNow), { deleted: 2 });
+      assert.deepEqual(
+        (await client.query("SELECT bucket FROM password_throttle ORDER BY bucket")).rows.map(row => row.bucket),
+        ["signin:ip:203.0.113.82", "signin:ip:203.0.113.83"],
+        "recent buckets and running blocks stay"
+      );
+      assert.deepEqual(await throttleCleanupTick(cleanupNow), { deleted: 0 });
 
       // --- Reset: generic response, hashed 30-minute token, single use ---
       await fresh();
