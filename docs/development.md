@@ -226,11 +226,12 @@ from that network, so run only this container and cloudflared on it.
 
 ## Supervised draft-mode posting test (#207)
 
-This test is **parked**. The only automatic route left after the 2026-11-27 removal is direct
-Instagram/Facebook publishing (#234), which needs the owner's Meta app, Business Verification and
-App Review (#263). None of that has been applied for, so there is no live round trip to run even
-though the live Graph client is built and offline-tested. Owners post approved drafts through the
-phone share sheet meanwhile.
+Direct Instagram/Facebook publishing (#234) is the only automatic route left after the 2026-11-27
+removal. A supervised **live Facebook Page post succeeded on dev on 2026-12-24**
+([results](integrations.md#first-live-facebook-post--2026-12-24)); Instagram has not been tested.
+It works in Meta's Development mode for people with a role on the app. Customers need Business
+Verification and App Review first (#263), so owners post approved drafts through the phone share
+sheet meanwhile.
 
 The local equivalent is the fake-client suite, which makes no external call:
 
@@ -245,7 +246,20 @@ idempotency and the public media link. `scripts/test-meta-connections-browser.ts
 `/connections` in a production build with no Meta credentials and asserts that no request goes to
 Meta.
 
-### Before a live test can be attempted (owner tasks)
+### Repeating the live test on dev
+
+1. Set `POSTING_MODE=live` on the stack and deploy **before** choosing the Page. Every dev deploy
+   resets the demo business, its drafts, posting times and Page choice. The Facebook connection
+   itself survived the deploys on 2026-12-24.
+2. Check that `worker_started` logs `postingMode: "live"` and `metaConfigured: true`.
+3. On `/connections`, connect if needed and choose the Page for the business.
+4. On `/schedule`, set today's posting time a few minutes ahead, select the approved draft and
+   confirm. This publishes for real, so get the owner's approval for the exact post first. Don't
+   deploy or merge to `master` until it has settled.
+5. Look for `posting_claim_settled` with `to: "sent"`, then check the Page itself.
+6. Set `POSTING_MODE=off`, deploy again, and delete the test post from the Page.
+
+### What a live test needs (owner tasks)
 
 - `POSTING_MODE=draft` for **both** web and worker. They read the value independently, so changing
   only one leaves the other on its old mode. The old name `BUFFER_POSTING_MODE` is still read when
@@ -253,7 +267,7 @@ Meta.
   services. `off` is the safe default.
 - `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI` (or an https `NEXTAUTH_URL`) and
   `CREDENTIAL_ENCRYPTION_KEY` on **both** web and worker (web connects the Page, the worker sends the
-  post), plus the owner's approved app and Page. Check that `worker_started` logs
+  post), plus the owner's Meta app and Page. Check that `worker_started` logs
   `metaConfigured: true` first; if it is false, posts fail with `not_configured` and nothing is sent. Meta must be able to
   fetch `https://<host>/api/public-media/<token>.jpg` from the internet; on the home dev stack the
   Cloudflare rule already allows this, so no change is needed
@@ -375,8 +389,8 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 Postgres and Redis ports are bound to loopback (`127.0.0.1`) only — reachable
 from the host, not exposed to the network.
 
-Meta connect (#234) is built, and the live publishing client is built but has never been called
-live (#263). With the Meta app credentials,
+Meta connect and the live publishing client (#234) are built and were used for one live Facebook
+Page post on dev on 2026-12-24; Instagram is untested (#263). With the Meta app credentials,
 `CREDENTIAL_ENCRYPTION_KEY` and a redirect base set, `POST /api/meta/connect` returns a Facebook
 Login URL and the callback stores encrypted Page tokens; without them the route answers 503.
 Tests use a fake Graph client and never reach Meta. See

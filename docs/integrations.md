@@ -738,10 +738,10 @@ The `/connections` setup screen is in `app/connections/page.tsx` with its pure r
 unavailable when the app is unconfigured (`lib/posting/postingSetup.ts`). Worker publishing and the screen are **built and tested with a fake
 client only**. The **live Graph publishing client is built (2026-12-09)** and tested offline with an
 injected fetch: exact endpoint URLs, form bodies, error mapping and id guards, all with no
-network. No Meta app or access token exists, and **no live call has ever been run**. The live
-connect/publish test still needs the owner's approved Meta access (Meta app, Business Verification
-and App Review), and the live client still fails closed with `MetaAccessNotApproved` while the
-app credentials are missing. #234 stays open.
+network. **The first live Facebook Page post succeeded on dev on 2026-12-24** in Development mode
+([results](#first-live-facebook-post--2026-12-24)); Instagram has not been tested live. Customers
+still need Business Verification and App Review (#263), and the live client still fails closed with
+`MetaAccessNotApproved` while the app credentials are missing. #234 stays open.
 Everything below is from Meta's own documentation on 2026-11-05 (Graph API v27.0); vendor blogs
 were not used.
 
@@ -911,13 +911,14 @@ inventing a link. `getPostStatus` is kept working for a future reconcile step (n
 caller yet): Instagram media expose `permalink`, Page posts `permalink_url`/`is_published`, so it
 tries the Instagram read first and falls back to the Page post fields on a field error.
 
-Unconfirmed until the #263 live test, and never silently assumed by the code:
+Still unconfirmed after the Facebook test of 2026-12-24, which did not touch Instagram, and never
+silently assumed by the code:
 
 - Graph's `status_code` cannot distinguish a finished container from an already-published one
   (published containers also read `FINISHED`, so the client never reports `published` from a
   status read). The worker's resume therefore republishes the same container, relying on Meta's
   documented behaviour that republishing a container does not create a second post and returns
-  the first post's id. The live test must confirm this.
+  the first post's id. A live Instagram test must confirm this.
 - Whether Instagram container endpoints accept the Page token (sent first, per the content
   publishing guide) or require the long-lived User token.
 - Which rate-limit shape these endpoints actually return (error codes versus 429).
@@ -927,6 +928,37 @@ without tokens in URLs, container create/status/publish, Page photo receipts wit
 `post_id`, the error table, id guards (no request for a crafted id), the post-status fallback,
 `listPages` through the shared connect client, and the unconfigured fail-closed client. No test
 can reach Meta.
+
+### First live Facebook post — 2026-12-24
+
+Owner-approved and supervised, on the dev stack with `POSTING_MODE=live`. The Meta app was
+unpublished (Development mode) and the owner, who has a role on it, connected their own Page. The
+post used the synthetic demo business.
+
+**Confirmed live:**
+
+- Connect: the dialog with the `scope` list (no `META_CONFIG_ID`), the callback, the token exchange
+  and the Page list all work before Business Verification and App Review, for a user with a role on
+  the app.
+- `POST /<page_id>/photos` accepts the Page token and publishes the image with its caption. Meta
+  fetched the `.jpg` public link once, through the existing Cloudflare rule. The worker settled the
+  claim about four seconds after it started.
+- The response carried `post_id`, so the receipt stored a `https://www.facebook.com/<post_id>` link.
+  The image link was revoked after publishing.
+
+**Found on the way:**
+
+- The first attempt sent nothing: both compose files passed `META_*` to web but not to the worker,
+  and the post was wrongly shown as "couldn't confirm". Fixed in #339.
+- Facebook's dialog also asks about Instagram accounts, because the scope list includes the
+  `instagram_*` permissions. With no Instagram account the owner cannot continue with "current
+  accounts only"; only "all current and future" works. A Facebook-only customer will meet the same
+  screen.
+- Meta added `business_management` to the app by itself. PraiseLoop does not request it; review it
+  before App Review.
+
+**Not tested:** anything on Instagram, rate limits, token expiry or revocation, and a user without a
+role on the app.
 
 ### Worker publishing (#234, built)
 
@@ -1057,9 +1089,9 @@ Login rather than Meta's newer recommendation.
    (it replaces the scope list with the permissions in a Login for Business configuration), and
    `META_GRAPH_VERSION` defaults to `v27.0`.
 7. The connect backend, live Graph publishing client, worker publishing and setup screen are
-   built; after approval, set the env secrets above, connect a real Page and run the
-   owner-approved live test (development mode first, per #263 step 5). It has **not** been run
-   and needs this approved Meta app.
+   built. The development-mode live test (#263 step 5) passed for a Facebook Page on 2026-12-24
+   ([results](#first-live-facebook-post--2026-12-24)); the Instagram half still needs a linked
+   professional account.
 
 ### Sources
 

@@ -241,12 +241,12 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 | OpenAI / OpenRouter | captions, brand voice | built, used with fakes in tests; no live run in CI |
 | Resend | sign-in codes (`lib/email.ts`, fake outbox in dev/tests) | **live and verified** (sender `noreply@praiseloop.ca`) |
 | Have I Been Pwned range API | breached-password check (#286); k-anonymity, only the five-hex SHA-1 prefix leaves the server | built; on by default in production, off in dev/tests, fails open; no key or dependency |
-| Zoho Mail | a human mailbox for `admin@praiseloop.ca` (vendor and service sign-ups, replies) | **live**; MX/SPF/DKIM for the root domain are Zoho's, Resend sends from the `send`/`rsend` subdomains and `resend._domainkey`; the root domain may have only one SPF record |
+| Zoho Mail | `admin@praiseloop.ca` for vendor and service sign-ups and replies; an alias on the owner's mailbox, not a mailbox of its own (added 2026-12-24) | **live**; MX/SPF/DKIM for the root domain are Zoho's, Resend sends from the `send`/`rsend` subdomains and `resend._domainkey`; the root domain may have only one SPF record |
 | Cloudflare Tunnel | reaches the home server; the `praiseloop-dev` tunnel serves the dev environment at `dev.praiseloop.ca` (all paths to `http://praiseloop-web:3000`, 404 for any other host) and runs as its own cloudflared stack on the shared `edge` Docker network; the app stack (`docker-compose.standalone.yml`, for Dockhand) deliberately does not contain it | tunnel, DNS and routing created; the tunnel's public hostname must point at `praiseloop-web:3000` once its stack is up. A Cloudflare custom rule blocks every request to that host that is not from the home IP, except `/api/mobile/*` (the phone's bearer-token API) and `/api/public-media/*` (images Meta fetches when posting); the exact rule is in [development.md](development.md#cloudflare-access-rule-for-devpraiseloopca). If the home IP changes the web side locks out until the rule is edited. `NEXTAUTH_URL` is `https://dev.praiseloop.ca`; `app.praiseloop.ca` is reserved for production and not set up |
 | Expo push | "posts ready" notifications | built; needs EAS project id, APNs/FCM, a device test |
 | Google OAuth (web) | sign-in | **live and verified** |
 | Google native, Apple, Microsoft | phone sign-in; Apple and Microsoft also on web | built, tested with local keys only, never run live |
-| Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client built 2026-12-09 (offline tests only) and the owner-approved live connect/publish test **not run**; app review and business verification are owner tasks |
+| Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client built 2026-12-09; **first live Facebook Page post passed on dev 2026-12-24** in Meta's Development mode, Instagram not tested live; app review and business verification are owner tasks |
 | Google Business Profile | review sync (#46) | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1`; live REST client, owner connect/location picker/status UI and worker schedule built; paid plans only |
 | Google Business Profile | performance metrics on the Results card (#323) | shipped; storage, worker tick, offline client and the daily chart built behind `GOOGLE_PERFORMANCE_SYNC=1` (also needs `GOOGLE_REVIEW_SYNC=1`); owner live test passed on dev (all four metrics, data one day behind) |
 | Google Business Profile posts | local posts (#312) | feasibility done 2026-11-29: v4 endpoint live, `business.manage` covers it; offline create/get client only, no UI, route, worker or live post; see [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29) |
@@ -256,7 +256,7 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 
 Direct Instagram and Facebook Page publishing (#234) is the only automatic route left after the
 2026-11-27 removal. Through Facebook Login for Business, the gate passes but remains owner-blocked
-on a Meta app, Business Verification and App Review (#263). The shared `SchedulerAdapter` is the
+on Business Verification and App Review (#263); the Meta app exists in Development mode. The shared `SchedulerAdapter` is the
 provider seam: a `MetaSchedulerAdapter` and a fake adapter exist, the live client fails closed,
 and the OAuth connect/disconnect backend, encrypted Page tokens and one target per business are
 built. Worker publishing is in `lib/services/postingWorker.ts`: the documented gate is
@@ -267,12 +267,13 @@ double-posting. The deterministic JPEG variant lives in `imageRenderer.ts` and i
 tokenized public route as `.jpg`. With no app credentials the `/connections` screen fails closed
 to "not available yet", onboarding and the posting banner point owners at the phone share sheet,
 and the plan/account copy says automatic posting is planned. The live Graph client is built and
-offline-tested (2026-12-09); the owner-approved live connect/publish test has not been run. The dated findings, permissions,
+offline-tested (2026-12-09), and it published one owner-approved post to a real Facebook Page from dev on
+2026-12-24; Instagram has not been tested live. The dated findings, permissions,
 token lifetimes, media rules, rate limits and sources are
 in [integrations.md](integrations.md#direct-instagram-and-facebook-publishing-234--checked-2026-11-05).
 Two findings shape the implementation: Instagram accepts only a public **JPEG** (the renderer writes
 PNG, so a JPEG variant is needed), and Meta's docs disagree on whether the Instagram container
-endpoints take the Page token or the User token, to be settled by the owner-approved live test.
+endpoints take the Page token or the User token, to be settled by a live Instagram test.
 
 ## 7. Feature status
 
@@ -391,8 +392,8 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
 - **Manual checks never run on hardware**: native Google/Apple/Microsoft sign-in, web Apple sign-in and Apple domain verification, push, Save to
   Photos and the Instagram/Facebook share behaviour (#85–#89, #92).
 - **Automatic posting (#234, #263)** is not offered yet. Direct Meta publishing is built in the
-  code but waits on the owner's Meta app, Business Verification and App Review, which have not
-  been applied for. `POSTING_MODE` defaults to `off` (with `BUFFER_POSTING_MODE` as a fallback),
+  code and published one supervised Facebook Page post from dev on 2026-12-24. It waits on Business
+  Verification and App Review, which have not been applied for, and on a live Instagram test. `POSTING_MODE` defaults to `off` (with `BUFFER_POSTING_MODE` as a fallback),
   `/connections` says "not available yet", and the plan and account pages say "planned". Owners
   post approved drafts from the phone share sheet. The Buffer integration was removed on
   2026-11-27 and is recoverable from git history.
