@@ -54,7 +54,7 @@ Built and on `master`:
   never caches owner data or media and does not handle push.
 - **Web on phones:** every owner page fits 360×800 and 390×844 with no horizontal page
   scrolling, 44px controls, 16px text fields and tab-bar clearance; the browser test
-  (`scripts/test-phone-width-browser.ts`) walks them at both sizes (#276).
+  (`tests/browser/phone-width.test.ts`) walks them at both sizes (#276).
 - **Results page (#322, #323, #330):** This Week now has one compact results line
   linking to /results. The /results page owns the full owner-scoped card: posts
   made/approved/posted, new reviews, the rating trend (only with 3+ reviews on each
@@ -188,7 +188,7 @@ The full ordered list with steps and costs is **#271**. In short:
 - Merge only when asked; the owner has said "merge when CI is green" per batch, so ask again
   for a new batch.
 - For delegated builds (OpenCode) check: did it finish, does `npm run test:browser` pass (it is
-  not part of `npm test`), and does the `package.json` test chain conflict after earlier merges.
+  not part of `npm test`), and did it write the test first (see `AGENTS.md`).
 
 ## Keeping this file current
 

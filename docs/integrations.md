@@ -75,7 +75,7 @@ store if more than one sending process is added. Errors never include the recipi
 and callers must answer sign-in attempts identically whether or not an address has an
 account.
 
-`scripts/test-email.ts` covers the fake outbox and its log, the plain-text template,
+`tests/unit/email.test.ts` covers the fake outbox and its log, the plain-text template,
 both throttle dimensions and window recovery, invalid recipients/subjects and header
 injection, the missing-configuration paths, and the Resend contract against a mocked
 `fetch` (success plus 401/403/422/429/5xx/timeout). No test or dev run touches the
@@ -217,7 +217,7 @@ defaulting to `${NEXTAUTH_URL}/api/google/callback`; all values are read at requ
 time and a missing one fails closed. `liveClient()` returns this client only when
 configured. The connect routes, picker and status view are described below, and
 the worker schedule below them. The owner's live test is noted at the end of this
-section. The offline suite (`scripts/test-google-business.ts`) injects a
+section. The offline suite (`tests/unit/google-business.test.ts`) injects a
 fake fetch; no Google endpoint is called in tests.
 
 ### Owner connect, location picker and status — 2026-11-27
@@ -257,7 +257,7 @@ exactly): `https://dev.praiseloop.ca/api/google/callback` for the dev tunnel and
 `http://localhost:3000/api/google/callback` for local development. The default
 is `${NEXTAUTH_URL}/api/google/callback`; `GOOGLE_BUSINESS_REDIRECT_URI` overrides
 it. The worker schedule below is why the UI says reviews arrive within a few
-hours. `scripts/test-google-connect.ts` covers the
+hours. `tests/integration/google-connect.test.ts` covers the
 flag, plan gate, state isolation, expiry, one/many/zero locations, the picker,
 disconnect, cascade deletion and routes with an injected fake client; no Google
 endpoint is called in tests.
@@ -284,7 +284,7 @@ connection is left intact, never deleted. A thrown error for one connection is
 counted as `failed` and cannot stop the rest of the batch. The tick returns only
 counts (`due`, `synced`, `failed`, `revoked`, `skipped`, `imported`, `updated`),
 which `logTick` records; no token, OAuth code, ciphertext, review text or Google
-error message is logged. `scripts/test-google-sync-schedule.ts` covers the flag,
+error message is logged. `tests/integration/google-sync-schedule.test.ts` covers the flag,
 plan gate, interval and batch parsing, claiming and backoff, a throwing
 connection, revocation and reconnect with an injected client and synthetic data.
 
@@ -563,7 +563,7 @@ of the four impressions metrics), `calls`, `websiteClicks`, `directions`.
 A note for the consumer agent: the existing `refreshAccessToken` on this
 client returns **`Promise<string>`** (a bare access token), not the
 `{ accessToken: string }` shape the shared contract allows; adapt accordingly.
-`scripts/test-google-business.ts` covers the exact URL and repeated/date
+`tests/unit/google-business.test.ts` covers the exact URL and repeated/date
 params, location normalisation, sums and reported zeros, ignored breakdown and
 out-of-range values, 400/403/429/500/network codes, malformed responses and
 input rejection with zero fetch calls. No test calls Google.
@@ -715,7 +715,7 @@ in case other exports differ.
   problems.
 - The file is untrusted. Unknown fields are ignored, and reviewer email, profile
   links, photos and owner replies are never stored.
-- Tests use only synthetic data (`@example.invalid`): `scripts/test-takeout-import.ts`
+- Tests use only synthetic data (`@example.invalid`): `tests/integration/takeout-import.test.ts`
   with `sample-data/takeout/reviews.json` (broad, forgiving variants) and
   `sample-data/takeout/reviews-real-shape.json` (the confirmed real structure). No real
   export or review content is committed.
@@ -798,12 +798,12 @@ section) but never called live. Without app credentials the screen shows a
   credentials it shows "Not available yet" and points at the share sheet; it asks for no
   connection. A Page that cannot
   publish or needs reconnecting is shown disabled with the reason; an Instagram option appears only
-  with a linked professional account. `scripts/test-meta-connect.ts` covers the state hash and single
+  with a linked professional account. `tests/integration/meta-connect.test.ts` covers the state hash and single
   use, owner binding, the token exchanges with a fake Graph, encrypted storage and decryption, no
   tokens in views, target selection and isolation, reconnect shrinking, needs-reconnect, disconnect,
   cascades, pagination (and refusing a foreign paging URL), and the routes.
-  `scripts/test-meta-connections-view.ts` covers the pure screen wording/state rules and
-  `scripts/test-meta-connections-browser.ts` walks the production build and asserts no request goes
+  `tests/unit/meta-connections-view.test.ts` covers the pure screen wording/state rules and
+  `tests/browser/meta-connections.test.ts` walks the production build and asserts no request goes
   to Meta. No test can reach Meta, and the live connect/publish test has **not** been run.
 
 
@@ -923,7 +923,7 @@ silently assumed by the code:
   publishing guide) or require the long-lived User token.
 - Which rate-limit shape these endpoints actually return (error codes versus 429).
 
-`scripts/test-meta.ts` covers all of this against a scripted `fetch`: endpoint URLs, form bodies
+`tests/unit/meta.test.ts` covers all of this against a scripted `fetch`: endpoint URLs, form bodies
 without tokens in URLs, container create/status/publish, Page photo receipts with and without
 `post_id`, the error table, id guards (no request for a crafted id), the post-status fallback,
 `listPages` through the shared connect client, and the unconfigured fail-closed client. No test
@@ -1013,11 +1013,11 @@ out-of-range frame into Instagram's 4:5–1.91:1 range, and encodes JPEG at fixe
 is enforced. The tokenized public route serves it at
 `/api/public-media/<token>.jpg` as `image/jpeg`; the PNG stays at `.png`.
 
-**Tests.** `scripts/test-meta-publish.ts` (fake Meta client, DB-backed) covers connect-state,
+**Tests.** `tests/integration/meta-publish.test.ts` (fake Meta client, DB-backed) covers connect-state,
 Instagram and Facebook success, permanent failure, revoked token/reconnect without a loop, rate
 limit and bounded retry, a crash between container and publish (and after publish), duplicate
 delivery, another owner's Page, Free plan, `off`, `draft`, legacy claims, a removed-provider claim,
-caption limits, the public route, and JPEG determinism/crop/size. `scripts/test-meta.ts` covers the client
+caption limits, the public route, and JPEG determinism/crop/size. `tests/unit/meta.test.ts` covers the client
 contract, including container idempotency. No test can reach Meta.
 
 ### Rate limits

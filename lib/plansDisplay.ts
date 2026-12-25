@@ -23,7 +23,7 @@ const count = (value: number, one: string, many: string) => `${value} ${value ==
 const notAvailable = "Planned — not available yet";
 
 // Limits with a feature that exists and is enforced on the server. A row may
-// only show a plan's value for one of these; scripts/test-plans.ts fails when a
+// only show a plan's value for one of these; tests/unit/plans.test.ts fails when a
 // limit without a feature behind it is advertised as available.
 export const SHIPPED_LIMITS = ["postsPerWeek", "templates", "watermark", "reviewSync", "brandVoice", "businesses"] as const;
 // Limits with no feature available yet: they read as planned, never included.
@@ -77,7 +77,7 @@ export function planNotes(rows: ComparedRow[]): string[] {
 }
 
 // Prices were recorded with the Stripe checkout decision (#223) and published in
-// the same change, as scripts/test-plans.ts requires. Business pricing is still
+// the same change, as tests/unit/plans.test.ts requires. Business pricing is still
 // open (#222), so it points to a conversation rather than an invented number.
 export const PLAN_PRICING: Record<Plan, string> = {
   free: "Free",
