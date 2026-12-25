@@ -3,6 +3,7 @@ import { errorFields, log, logLevel, logTick } from "../lib/log";
 import { pushTick } from "../lib/services/push";
 import { emailTick } from "../lib/services/weeklyEmail";
 import { reminderTick } from "../lib/services/postingReminder";
+import { throttleCleanupTick } from "../lib/services/throttleCleanup";
 import { generationQueue, generationTick } from "../lib/services/generationQueue";
 import { postingMode, postingTick } from "../lib/services/postingWorker";
 import { googleReviewSyncEnabled } from "../lib/integrations/googleReviews";
@@ -23,6 +24,7 @@ function tick() {
     .then(() => step("reminder", () => reminderTick()))
     .then(() => step("google_sync", () => googleSyncTick()))
     .then(() => step("google_metrics", () => googlePerformanceTick()))
+    .then(() => step("throttle_cleanup", () => throttleCleanupTick()))
     .finally(() => { active = undefined; });
 }
 const configured = Number(process.env.DRAFT_PIPELINE_INTERVAL_MS ?? 60000);

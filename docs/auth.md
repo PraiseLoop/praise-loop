@@ -516,8 +516,11 @@ hashes working; it compares with `crypto.timingSafeEqual`. An unknown address
 runs the same scrypt cost with a decoy salt so it is not an obviously faster
 failure. The plaintext is never written to a column, log line, email or response.
 `password_reset_tokens` stores only SHA-256 hashes; `password_throttle` holds
-DB-backed buckets so restarts and replicas share the limits. All three tables
-cascade from `auth_users`.
+DB-backed buckets so restarts and replicas share the limits. The first two tables
+cascade from `auth_users`. Throttle buckets belong to no owner and can hold a client
+IP address, so the worker (`lib/services/throttleCleanup.ts`, #342) deletes each one
+7 days after its last use, never while its block is running. Account deletion also
+removes the owner's reset-by-email bucket.
 
 **Sign-up.** `POST /api/auth/password/signup` takes `{email, password, code}`.
 The caller first requests a code with the existing `POST /api/auth/email/request`.

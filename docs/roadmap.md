@@ -157,8 +157,9 @@ The full ordered list with steps and costs is **#271**. In short:
   policy states the real backups (the whole server is backed up weekly and two are kept, so deleted
   data can survive about two weeks; there is no separate database backup and `ops/backup.sh` is
   not scheduled) and lists Apify. The owner decided against a lawyer review, so those markers are
-  gone. Still to do there: add Meta publishing, password sign-in with the breached-password check,
-  and the Resend emails to the privacy policy, and update billing when Stripe goes live (#222).
+  gone. Done on 2026-12-25: Meta publishing, password sign-in with the breached-password check
+  and the Resend emails. Still to do there: once #342 is live, state the 7-day limit on stored IP
+  addresses, and update billing when Stripe goes live (#222).
 - **Demo reset on dev deploys (#300):** in the dev stack's environment set `DEMO_SEED=1`,
   `DEMO_SEED_HOSTS=dev.praiseloop.ca` and a `DEMO_SEED_PASSWORD` of 12+ characters (keep it out of
   chat and the repo), confirm `APP_ENV=dev`, then redeploy. The `seed` container's log should show

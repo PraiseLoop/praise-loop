@@ -954,7 +954,8 @@ from `/account` after a fresh step-up code (#286).
   `password_credentials` (owner-keyed, salted scrypt hash plus N, r, p and key
   length per row, verified timestamp and lock counters), `password_reset_tokens`
   (SHA-256 hashes only, 30-minute expiry, single use) and `password_throttle`
-  (DB-backed per-IP and reset-request buckets). Plaintext is never stored, logged
+  (DB-backed per-IP and reset-request buckets, deleted by the worker 7 days after
+  their last use, #342). Plaintext is never stored, logged
   or emailed.
 - **Rules.** 12 to 256 Unicode code points, no composition rules, no truncation.
   The breached-password check (#286) runs at sign-up, reset, change and
