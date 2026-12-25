@@ -51,7 +51,7 @@ provider failure/recovery, adding reviews, and three 1080px previews. This is an
 AUTOMATED synthetic timing, not a human/live-provider result or product SLA.
 Live OAuth/provider latency and a human manual timing are not verified here.
 
-Reproduce after build with `TEST_BROWSER=1 TEST_DATABASE_URL=... npx ts-node scripts/test-onboarding-browser.ts`.
+Reproduce after build with `TEST_DATABASE_URL=... npm run test:browser -- onboarding`.
 Requires Chromium (CHROMIUM_PATH). The test invokes the real worker handler with
 fixture captions and the real renderer; BullMQ delivery is covered separately.
 `TEST_DATABASE_URL=... npm test` also verifies setup idempotency, owner isolation,
@@ -132,7 +132,7 @@ Run migration 010, configure owner login ([auth.md](auth.md)), and ensure the du
 - `localSlotInstant` searches forward up to 24h for the next valid local minute.
 - Nonexistent minutes (spring forward) resolve to the next valid minute.
 - Repeated minutes (fall back) use the earliest UTC instant.
-- Verified by `test-posting-slots.ts` for America/New_York, Australia/Lord_Howe.
+- Verified by `tests/integration/posting-slots.test.ts` for America/New_York, Australia/Lord_Howe.
 
 ### Acceptance
 
@@ -146,9 +146,9 @@ Run migration 010, configure owner login ([auth.md](auth.md)), and ensure the du
 
 ### Tests
 
-- Unit: `scripts/test-posting-slots.ts` - DST/rollover, ownership, concurrency, the off gate, channel rules, cancel (no network)
-- Browser: `scripts/test-slots-browser.ts` - Chromium flow: schedule edit, confirm, provider failure, browser/business timezone persistence, branding logo upload/remove
-- Run with `TEST_DATABASE_URL=... npm test` (unit) and `TEST_BROWSER=1 TEST_DATABASE_URL=... CHROMIUM_PATH=... npx ts-node scripts/test-slots-browser.ts` (browser)
+- Integration: `tests/integration/posting-slots.test.ts` - DST/rollover, ownership, concurrency, the off gate, channel rules, cancel (no network)
+- Browser: `tests/browser/slots.test.ts` - Chromium flow: schedule edit, confirm, provider failure, browser/business timezone persistence, branding logo upload/remove
+- Run with `npm run test:integration -- posting-slots` and `npm run test:browser -- slots`
 
 ### Boundaries
 
@@ -202,8 +202,8 @@ at the phone share sheet rather than asking for a connection.
   `/api/public-media/<token>.jpg` as `image/jpeg`, and `.png` still serves the original.
 - **Captions.** Instagram: 2,200 characters and 30 hashtags. Facebook: 63,206 characters. An
   over-limit post is refused with an owner-readable reason; nothing is silently cut.
-- **Tests.** `scripts/test-meta-publish.ts` (DB-backed, fake Meta client) and
-  `scripts/test-meta.ts` (client contract) cover the state machine, retries, crash recovery,
+- **Tests.** `tests/integration/meta-publish.test.ts` (DB-backed, fake Meta client) and
+  `tests/unit/meta.test.ts` (client contract) cover the state machine, retries, crash recovery,
   duplicate delivery, plan and ownership refusals, gate modes, provider choice, token-aware
   needs-reconnect and the JPEG variant. No test can reach Meta.
 - **Roll back** by setting `POSTING_MODE=off`; queued Meta posts wait and then become `missed`.
@@ -228,7 +228,7 @@ thumbnail, quote, date and status badge; a skipped row keeps the existing
 "Bring it back" action through `/api/drafts/status` with the post's current
 `version`, so no lifecycle rule changes. The view is linkable as `?view=past` and
 survives Back. There is no separate History tab. On phones Brand is reached from the
-profile menu rather than the four-tab bar. `scripts/test-schedule-past-browser.ts`
+profile menu rather than the four-tab bar. `tests/browser/schedule-past.test.ts`
 walks the switch, the link, the restore action and the phone layout.
 
 ### How to roll back
@@ -308,15 +308,15 @@ the decision is in [decisions.md](decisions.md).
 - **Live test:** connect and one Facebook Page post passed on dev on 2026-12-24. An Instagram post
   has not been tested, and customers need Business Verification and App Review (#263). The live Graph client, the worker publishing
   path (see below), the setup screen and the callback landing are all built.
-- **Tests:** `scripts/test-meta-connections-view.ts` covers the pure screen states and wording;
-  `scripts/test-meta-connections-browser.ts` walks the production build with synthetic data, the
+- **Tests:** `tests/unit/meta-connections-view.test.ts` covers the pure screen states and wording;
+  `tests/browser/meta-connections.test.ts` walks the production build with synthetic data, the
   not-available state, target selection, reconnect and disconnect, and asserts no request goes to
   Meta. Neither test can reach Meta.
-- **Backend tests.** `scripts/test-meta-connect.ts` runs against a disposable database and a fake
+- **Backend tests.** `tests/integration/meta-connect.test.ts` runs against a disposable database and a fake
   Graph client: state hashing and single use, owner binding, encrypted storage and decryption, no
   tokens in views, target selection and owner isolation, reconnect shrinking, needs-reconnect,
   disconnect and cascades, pagination and refusing a foreign paging URL, plus the routes.
-  `scripts/test-meta.ts` covers the stub/fake publishing adapter; `scripts/test-meta-publish.ts`
+  `tests/unit/meta.test.ts` covers the stub/fake publishing adapter; `tests/integration/meta-publish.test.ts`
   covers the worker. All are in `npm test`; no test can reach Meta.
 - **Rollback:** stop calling the routes and leave the tables in place. Disconnecting deletes only
   PraiseLoop's stored Meta tokens. Removing the app in Facebook settings is the owner's side. The
@@ -401,7 +401,7 @@ own, and starts a fetch. The page polls until it finishes and shows what was imp
   "Jane D.". The rows use `source='apify_google'`.
 - **Risk:** Google's terms prohibit bulk downloads, and the owner accepted that. See
   [integrations.md](integrations.md) for the decision, the risk and the live-run status.
-- **Tests:** `scripts/test-apify-reviews.ts`, using a fake adapter and synthetic data.
+- **Tests:** `tests/integration/apify-reviews.test.ts`, using a fake adapter and synthetic data.
 - **Rollback:** unset `APIFY_TOKEN` to hide it. Migration 023 only adds, so it can stay in place.
 
 ## Google Business Profile sync (#46)
@@ -428,8 +428,8 @@ revoked or failed sync, and Disconnect removes our copy of the token.
   a failure sets `last_attempt_at` and is not retried until the interval passes.
   Paid plans only: a lapsed or free plan is skipped without deleting the
   connection. Nothing is ever posted automatically.
-- **Tests:** `scripts/test-google-connect.ts` and
-  `scripts/test-google-sync-schedule.ts`, with injected fake Google clients and
+- **Tests:** `tests/integration/google-connect.test.ts` and
+  `tests/integration/google-sync-schedule.test.ts`, with injected fake Google clients and
   synthetic data; no live endpoint is called.
 - **Rollback:** unset `GOOGLE_REVIEW_SYNC` to hide the card, fail writes closed
   and stop the worker tick; migrations 033 and 034 only add tables/columns, so
@@ -481,7 +481,7 @@ Google.
   (`skippedNoText`, e.g. star-only Google reviews), invalid rows and storage
   failures are counted separately; only invalid and failed rows are listed, with at
   most 20 redacted errors. The import summary shows "N without text" neutrally.
-- **Tests:** `scripts/test-takeout-import.ts`, the synthetic fixtures at
+- **Tests:** `tests/integration/takeout-import.test.ts`, the synthetic fixtures at
   `sample-data/takeout/reviews.json` and `reviews-real-shape.json`, the authorization check for another
   owner's business, and the onboarding browser walkthrough.
 - **Rollback:** hide the second picker and remove the route. Migration 029 only
@@ -509,7 +509,7 @@ Schedule → Upcoming; Posted and Skipped moved to Schedule → Past; the full R
 card moved to /results. Cards use a responsive one/two/three-column grid on
 phone/tablet/desktop with square images and 44px tap targets; the page title, empty
 states and plan notes are unchanged.
-After building, run `TEST_BROWSER=1 TEST_DATABASE_URL=... npx ts-node scripts/test-approval-browser.ts`
+After building, run `TEST_DATABASE_URL=... npm run test:browser -- approval`
 with Chromium installed (`CHROMIUM_PATH` defaults to /usr/bin/chromium). Uses synthetic
 sessions and fixtures only, with no external AI/social calls. Rollback requires
 stopping writes first; retain audit events, revision columns, and immutable media.
@@ -564,12 +564,12 @@ is faked in the demo seed.
   chart scrolls horizontally only when a long history has more days than fit. A
   tracked link (#324) is a later addition; a monthly email can reuse these numbers.
 
-Tests: `scripts/test-results.ts` covers period boundaries (including DST), each
+Tests: `tests/integration/results.test.ts` covers period boundaries (including DST), each
 status once, archived/failed claims and shares, deleted rows, another owner's
 business, empty businesses, rating trends, the Google block (null cases, sums and
-month boundaries), the daily series and posting days; `scripts/test-google-performance.ts`
+month boundaries), the daily series and posting days; `tests/integration/google-performance.test.ts`
 covers the worker claim, batch, backfill/overlap, upsert and revocation with an
-injected client; `scripts/test-results-browser.ts` checks the rendered card, the
+injected client; `tests/browser/results.test.ts` checks the rendered card, the
 metric switch and chart, the period switch and phone layout; the dev seed test
 asserts demo businesses have non-empty results. Rollback: remove the /results page,
 the chart and the two extra fields on the API; the seeds deliberately contain no
@@ -609,11 +609,11 @@ is in `app/approval/PostCard.tsx`.
   returns to idle without asking. Posting is never inferred from the share result;
   the server keeps `shared` as owner-reported (`owner_shared` audit event), never
   verified.
-- **Tests.** `scripts/test-web-share.ts` covers the device choice (including
+- **Tests.** `tests/unit/web-share.test.ts` covers the device choice (including
   unsure signals), supported and unsupported sharing, the desktop download/copy
   and their failures, image-load and clipboard failures, a cancelled share,
   yes/no, the fallback actions and a version conflict.
-  `scripts/test-web-share-browser.ts` walks the phone fallback in Chromium, then
+  `tests/browser/web-share.test.ts` walks the phone fallback in Chromium, then
   a desktop context where file sharing is available: it checks no share sheet
   opens, the image downloads, the caption reaches the clipboard, the links and
   question appear, and "Yes, I posted it" records the database and audit event.
@@ -783,7 +783,7 @@ still-billable subscription for a deleted owner is cancelled at Stripe so a late
 checkout cannot keep charging. Repeat cancels and a missing subscription are
 success. The three-day `past_due` grace lives in `PAST_DUE_GRACE_PERIOD_MS`.
 `customer_id` is stored by migration 027 and never cleared by an event that omits
-it. The full fixtures are in `scripts/test-stripe-billing.ts`; a Stripe test-mode
+it. The full fixtures are in `tests/integration/stripe-billing.test.ts`; a Stripe test-mode
 run with a test card has **not** been run because the webhook secret is not
 configured.
 
@@ -804,7 +804,7 @@ sign-in wall does not hide it.
 
 - The comparison is worded in `lib/plansDisplay.ts` and rendered from
   `PLAN_LIMITS` in `lib/services/entitlements.ts`; the page keeps no copy of the
-  numbers. `scripts/test-plans.ts` fails when a limit changes, when a new limit
+  numbers. `tests/unit/plans.test.ts` fails when a limit changes, when a new limit
   is not classified as shipped, planned or unlisted, or when a limit without a
   feature is advertised as available.
 - Prices come from `PLAN_PRICING`, recorded in `docs/decisions.md` in the same
@@ -844,8 +844,8 @@ profile screen (#151), so the two cannot disagree.
   empty name may still be filled from the provider. The demo seeder's Free owner
   has no name, so the empty state is visible after `npm run dev:seed`.
 - Both cookie and mobile bearer sessions use the same guard. Anonymous requests get
-  401 (the route inventory in `scripts/test-authorization.ts`), and
-  `scripts/test-profile.ts` covers provider, missing and owner-edited names, the
+  401 (the route inventory in `tests/integration/authorization.test.ts`), and
+  `tests/integration/profile.test.ts` covers provider, missing and owner-edited names, the
   sign-in-after-edit case and the read-only email.
 - Avatars show initials for now; keeping Google's profile picture is a later
   decision (see `docs/decisions.md`).
@@ -872,7 +872,7 @@ sessions. `/account` labels the providers "Google", "Apple" and "Microsoft".
 
 Rollback: stop linking writes, retain `auth_accounts.email`, `created_at` and
 `last_used_at`; old code ignores the extra columns. No owner or business data is
-rewritten by the migration. `scripts/test-auth-linking.ts` covers link, reject,
+rewritten by the migration. `tests/integration/auth-linking.test.ts` covers link, reject,
 unlink-last and the one-address/two-subject race.
 
 Recovery has no in-app path until the verified email code (#157) ships. There is
@@ -904,7 +904,7 @@ It contains no code, token, IP address or geolocation, and links to `/account`.
   on `/account` when a sign-in was not them; see
   [Sign out of all other devices (#285)](#sign-out-of-all-other-devices-285).
 
-`scripts/test-signin-alerts.ts` covers each web and phone path, refresh silence,
+`tests/integration/signin-alerts.test.ts` covers each web and phone path, refresh silence,
 verified recipients, the limit and concurrent sign-ins, and a failed send that
 leaves the session working. Rollback: drop `sign_in_alerts`; sign-in and sessions
 are unaffected. No existing row is rewritten by the migration.
@@ -933,7 +933,7 @@ kinds. The current device stays signed in.
 - **Phone width.** The action uses the standard 44px `.pl-btn`, so it follows
   the #276 rules already checked at 360×800 and 390×844.
 
-`scripts/test-sign-out-all.ts` covers a cookie caller and a bearer caller, the
+`tests/integration/sign-out-all.test.ts` covers a cookie caller and a bearer caller, the
 step-up requirement, only other sessions being removed (web and mobile), the
 current session surviving, another owner's sessions remaining, anonymous `401`,
 the repeat run, the untouched push token and the logs. No migration is needed.
@@ -988,14 +988,14 @@ from `/account` after a fresh step-up code (#286).
   identically too, and an address without a password credential gets a no-account
   notice so the branch is not a timing oracle.
 
-`scripts/test-password-auth.ts` covers hash parameters and custom stored
+`tests/integration/password-auth.test.ts` covers hash parameters and custom stored
 parameters, length rules, verified sign-up, the invite gate and linking policy,
 non-enumeration, web/phone sessions, alerts, lockout and its email, IP throttling,
 reset expiry/supersession/single use, session invalidation and a database/log scan
-for plaintext. `scripts/test-password-set.ts` adds the set-password cases and the
-breach check at sign-up, reset, change and set; `scripts/test-password-breach.ts`
+for plaintext. `tests/integration/password-set.test.ts` adds the set-password cases and the
+breach check at sign-up, reset, change and set; `tests/unit/password-breach.test.ts`
 covers the range request (five-character prefix only), matches, padding, fail-open
-and the switch. `scripts/test-dev-seed.ts` checks the synthetic
+and the switch. `tests/integration/dev-seed.test.ts` checks the synthetic
 `demo-password@praiseloop.invalid` owner. Rollback: stop the routes and drop the
 three tables; setting the optional `PASSWORD_BREACH_CHECK=off` disables the
 lookup without a deploy. Other sign-in methods are unaffected. The phone UI is
@@ -1024,9 +1024,9 @@ instead of spreading account things through the nav and the business switcher.
   accessible name; Escape and an outside click dismiss the menu, and Escape
   returns focus to the button.
 - Wording and the menu items live in `lib/profileDisplay.ts` (pure and
-  client-safe), covered by `scripts/test-profile-display.ts`. The browser
+  client-safe), covered by `tests/unit/profile-display.test.ts`. The browser
   walkthrough (open, edit the name, reach the plan page, sign out, phone width) is
-  `scripts/test-profile-browser.ts`.
+  `tests/browser/profile.test.ts`.
 - The demo seeder's Pro owner is named and its Free owner has no name, so both
   states can be walked with `npm run dev:seed`.
 
@@ -1057,7 +1057,7 @@ returns to `${NEXTAUTH_URL}/api/auth/callback/apple`.
 - The invite gate applies: in `SIGNUP_MODE=invite`, a new Apple identity is refused
   unless its verified address (including a relay) is in `INVITED_EMAILS`; returning
   Apple identities and existing owners are unaffected.
-- Covered by `scripts/test-apple-web.ts` (client-secret shape/claims/expiry and
+- Covered by `tests/integration/apple-web.test.ts` (client-secret shape/claims/expiry and
   signature, hidden provider, `form_post` cookie attributes, owner creation/reuse,
   no private-relay email linking, and the invite gate). A real Apple sign-in and
   domain verification were **not** run; they wait on the owner's developer account.
@@ -1102,7 +1102,7 @@ and keeps only our bearer token in the keychain.
   `mobile/__tests__/microsoft.test.ts`,
   `mobile/__tests__/microsoftSignIn.test.ts` and
   `mobile/__tests__/onboarding.test.ts`. The server side is
-  `scripts/test-apple-signin.ts` and `scripts/test-microsoft-signin.ts`. A device
+  `tests/integration/apple-signin.test.ts` and `tests/integration/microsoft-signin.test.ts`. A device
   or simulator check with the real OAuth clients, Apple account and Microsoft
   account still waits on owner setup; none was run in this change.
 
@@ -1218,11 +1218,11 @@ phone copy has no purchase link or prompt.
   so the phone's normal sign-out treats the revoke call as best-effort.
 - Confirmation, wording and error handling are `mobile/src/profile/accountDeletion.ts`
   with `mobile/__tests__/accountDeletion.test.ts`; the API call is
-  `mobile/src/api/account.ts`. `scripts/test-account-deletion.ts` runs against a
+  `mobile/src/api/account.ts`. `tests/integration/account-deletion.test.ts` runs against a
   disposable database (owner A deleted, owner B untouched, media and sessions
   checked, live subscriptions cancelled, a failed cancel and a retry) and is in
-  the `npm test` chain. `scripts/test-billing.ts` covers the late event and
-  `scripts/test-stripe-billing.ts` covers Stripe cancels and repeat attempts.
+  the `npm test` chain. `tests/integration/billing.test.ts` covers the late event and
+  `tests/integration/stripe-billing.test.ts` covers Stripe cancels and repeat attempts.
 - Rollback: no schema change is involved. Restoring a deleted account is not
   possible; stop deploying the route to disable the feature.
 
@@ -1256,7 +1256,7 @@ gets neither.
   missing transport, a missing `NEXTAUTH_URL`, an absent verified address and
   provider errors. A failure is logged with the business id and a sanitised error
   code only; the worker step cannot fail the generation tick.
-- Covered by `scripts/test-weekly-email.ts`: the template and links, one email
+- Covered by `tests/integration/weekly-email.test.ts`: the template and links, one email
   per business and period on the fake transport, no email while a job is still
   running, the owner switch, the verified-recipient fallback, a provider failure
   that records `failed`, leaves generation untouched and is not retried, two
@@ -1291,10 +1291,10 @@ schedule, and the email never posts anything.
   `GET`/`PATCH /api/account/preferences` as the weekly email. Demo owners on a
   deployed dev stack are switched off like the weekly email because their
   addresses are `.invalid`.
-- Covered by `scripts/test-posting-reminder.ts`: template and link, timezone and
+- Covered by `tests/integration/posting-reminder.test.ts`: template and link, timezone and
   window, one per local day across repeated and concurrent ticks, nothing or no
   verified address, opt-out, provider failure, missing `NEXTAUTH_URL`, the
-  preference API and deletion cascade. `scripts/test-approval-browser.ts` checks
+  preference API and deletion cascade. `tests/browser/approval.test.ts` checks
   the card link and the phone-width toggle.
 - Rollback: remove the worker step, the account switch and the card anchor; the
   table holds no data the owner needs.
@@ -1391,11 +1391,11 @@ Progressive Web App: installable, but deliberately not offline-capable.
 - **Public reachability**: the manifest, icons, touch icon and service worker
   are static public assets, not API routes; `proxy.ts` only blocks
   `/generated/*`. Nothing in them contains owner data, and `/approval` still
-  requires a session. `scripts/test-authorization.ts` is unchanged and passes.
-- **Tests**: `scripts/test-installable.ts` (in `npm test`) checks the manifest
+  requires a session. `tests/integration/authorization.test.ts` is unchanged and passes.
+- **Tests**: `tests/unit/installable.test.ts` (in `npm test`) checks the manifest
   fields and content, the design-token colours, each committed icon's format and
   exact size, the Apple metadata, that the worker has no Cache API use or push,
-  and the full visibility/dismissal/platform rule. `scripts/test-installable-browser.ts`
+  and the full visibility/dismissal/platform rule. `tests/browser/installable.test.ts`
   (in `npm run test:browser`) fetches the public manifest and icons over HTTP,
   checks the rendered iOS/theme/manifest tags, and drives Chromium as iPhone
   Safari (hint, dismissal survives reload), Android (no hint before
@@ -1427,8 +1427,8 @@ billing that the website correctly did not).
   reversed without browsers holding a cached permanent redirect.
 - **Changing the wording.** Edit the website repo, not this one. When a fact changes in the app
   (backups, billing going live, a new service provider), update the website in step.
-- **Tests.** `scripts/test-legal-pages.ts` fails if an in-app copy returns, checks every entry point
-  links to the website and that the redirects exist; `scripts/test-legal-pages-browser.ts` checks
+- **Tests.** `tests/unit/legal-pages.test.ts` fails if an in-app copy returns, checks every entry point
+  links to the website and that the redirects exist; `tests/browser/legal-pages.test.ts` checks
   the redirects and the landing links against a built app without loading the real website.
 - **Rollback:** restore the three route folders and `app/ui/LegalPage.tsx` from git, remove the
   redirects and point the links back. No schema or API change is involved.
@@ -1452,9 +1452,9 @@ account with no businesses (`npm run dev:seed` creates all four).
   Origin.
 - Unknown owner keys are 400; only the seeded demo rows are reachable, never a
   real owner. Production builds answer 404 even with the flag set.
-- Verify with `TEST_DATABASE_URL=... npx ts-node scripts/test-dev-auth.ts`
+- Verify with `TEST_DATABASE_URL=... npx ts-node tests/integration/dev-auth.test.ts`
   (gates, unknown key, a working web cookie that reads `/api/profile`) and
-  `npx ts-node scripts/test-authorization.ts` without `MOBILE_DEV_AUTH`. The
+  `npx ts-node tests/integration/authorization.test.ts` without `MOBILE_DEV_AUTH`. The
   phone's list is covered by `mobile/__tests__/demoOwners.test.ts`.
 - Rollback: remove the buttons and routes; the demo owners are ordinary
   `auth_users` rows, so no data migration is involved.
@@ -1483,7 +1483,7 @@ every owner-facing page has to work at phone width, not only on a desktop.
   selects, tabs, profile menu items and `<summary>` disclosures are at least 44px;
   text fields use 16px text so iOS does not zoom on focus; `body` wraps unbroken
   strings and `html` keeps iOS from inflating text.
-- `scripts/test-phone-width-browser.ts` (part of `npm run test:browser`) signs in to
+- `tests/browser/phone-width.test.ts` (part of `npm run test:browser`) signs in to
   a synthetic owner and loads `/approval` (with its one results line, no skipped
   posts), `/schedule` (including the Past switch), `/results` (chart and metric
   tabs), `/reviews`, `/quotes`, `/brand`, `/account`,

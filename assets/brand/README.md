@@ -48,4 +48,4 @@ Change the logo in this folder first, then re-export the mobile icon and run the
 npx ts-node --compiler-options '{"module":"CommonJS","moduleResolution":"node"}' scripts/generate-pwa-icons.ts
 ```
 
-`scripts/test-installable.ts` checks the generated sizes and that the manifest colours still match the design tokens.
+`tests/unit/installable.test.ts` checks the generated sizes and that the manifest colours still match the design tokens.

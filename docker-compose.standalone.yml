@@ -13,7 +13,7 @@
 # Set the variables below in the tool's stack environment, never in this file.
 # Required: POSTGRES_PASSWORD, NEXTAUTH_SECRET, NEXTAUTH_URL.
 # Everything else is optional and mirrors .env.example. Keep this file in step with
-# docker-compose.yml; scripts/test-tooling.ts fails when a variable it passes is
+# docker-compose.yml; tests/unit/tooling.test.ts fails when a variable it passes is
 # missing here.
 # Container logs are rotated so they cannot fill the disk, and old log lines are deleted
 # automatically: at most 3 files of 10 MB per service. The privacy policy relies on this.

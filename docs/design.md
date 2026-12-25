@@ -159,7 +159,7 @@ transactional.
   Any 401 on the phone clears the token and returns to sign-in.
 - **Every route under `app/api` must be wrapped in `ownerRoute`** (`lib/authorization.ts`): it
   resolves the session, checks ownership of the business or draft, applies CSRF/origin rules for
-  cookies and upload limits. `scripts/test-authorization.ts` calls every exported handler anonymously
+  cookies and upload limits. `tests/integration/authorization.test.ts` calls every exported handler anonymously
   and expects 401, so a route is public only if explicitly allow-listed there (mobile config, the
   sign-in exchanges, the dev routes). Routes that are owner-wide rather than business-scoped are in
   `OWNER_WIDE_PATHS`.
@@ -212,7 +212,7 @@ The web is validated as a phone app used in a browser (#271). At 760px and below
 a top bar plus a fixed bottom tab bar; every owner page must fit 360×800 and 390×844 without
 horizontal page scrolling, with controls at least 44px, 16px text fields (so iOS does not zoom) and
 enough bottom padding that the tab bar never covers content. The design system in `app/globals.css`
-owns those rules; `scripts/test-phone-width-browser.ts` walks the pages at both sizes (#276).
+owns those rules; `tests/browser/phone-width.test.ts` walks the pages at both sizes (#276).
 
 ### Phone (`mobile/`)
 Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules that matter:
@@ -349,9 +349,9 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
 
 - **New API route**: file under `app/api/...`, export handlers wrapped in `ownerRoute`, put logic in
   `lib/services/`, add it to `OWNER_WIDE_PATHS` if it isn't business-scoped, and extend
-  `scripts/test-authorization.ts` only if it must be public. Keep phone-facing changes additive.
+  `tests/integration/authorization.test.ts` only if it must be public. Keep phone-facing changes additive.
 - **New table/column**: a numbered migration, an issue, tests, and a check of the dev seeder
-  (`scripts/dev-seed.ts`, `scripts/seed/`, `sample-data/`; `scripts/test-dev-seed.ts` fails if the
+  (`scripts/dev-seed.ts`, `scripts/seed/`, `sample-data/`; `tests/integration/dev-seed.test.ts` fails if the
   seeder no longer runs).
 - **New sign-in provider**: verifier in `lib/<provider>IdToken.ts` modelled on Apple/Microsoft
   (RS256 only, issuer, audience from env, local-key tests), a route under `app/api/mobile/session/`,
@@ -364,9 +364,9 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
   module.
 - **New env variable**: `.env.example`, both compose files (web/mobile service as needed),
   `docs/development.md`, and fail closed when unset.
-- **Tests**: plain `assert` scripts in `scripts/test-*.ts`, appended to the `test` chain in
-  `package.json`; phone tests are jest under `mobile/__tests__`. Database suites **skip silently
-  unless `TEST_DATABASE_URL` is set** (generation-queue also needs `TEST_REDIS_URL`) — set them.
+- **Tests**: write the failing test first. Plain `assert` scripts in `tests/unit`,
+  `tests/integration` or `tests/browser` ([AGENTS.md](../AGENTS.md) says which); phone tests are jest
+  under `mobile/__tests__`. `npm test` needs `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
   Run `npm run lint && npm run typecheck && npm test`, and `cd mobile && npm run typecheck && npm run lint && npm test`.
 
 ## 10. Working agreements

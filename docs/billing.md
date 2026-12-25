@@ -131,7 +131,7 @@ Google Play's rules weren't checked either.
    from Stripe, so out-of-order delivery doesn't matter. Cancelling and card changes go through
    Stripe's customer portal.
 4. **Register the webhook as public (#223, built).** It verifies the signature over the raw body and
-   is allow-listed in `scripts/test-authorization.ts`. Unknown owners change nothing; a deleted
+   is allow-listed in `tests/integration/authorization.test.ts`. Unknown owners change nothing; a deleted
    owner's still-billable subscription is cancelled so it cannot keep charging.
 5. **Keep limits in `PLAN_LIMITS`.** Stripe price IDs map to plans in config, so a later annual price
    shares the same limits.
@@ -191,7 +191,7 @@ Google Play's rules weren't checked either.
   after a partial failure therefore cannot fail on an already-ended subscription.
 - **Stripe test mode:** a run with a test card has **not been run**. The webhook secret is not
   configured, and checkout needs the owner's Stripe product and price ids. The fixtures in
-  `scripts/test-stripe-billing.ts` cover the code path; the live test-mode run is still an owner task.
+  `tests/integration/stripe-billing.test.ts` cover the code path; the live test-mode run is still an owner task.
 
 ## Tiers
 

@@ -6,7 +6,7 @@
 - One PR per issue
 - No dependency upgrades unless asked
 - Run tests before requesting review
-- Tests required
+- Tests required, written first where practical (see `AGENTS.md`)
 - No giant refactors without an issue
 
 ## Practical expectations
@@ -32,7 +32,7 @@ When implementing an issue:
 
 1. Create a branch: `issue-<id>-<slug>`
 2. Make the smallest change that satisfies acceptance criteria
-3. Update or add tests
+3. Write the failing test first, then the code that passes it (`AGENTS.md`)
 4. Run: lint, typecheck, tests
 5. Open PR referencing the issue and include:
    - `Closes #<id>` when the PR completes the issue, so it auto-closes on merge

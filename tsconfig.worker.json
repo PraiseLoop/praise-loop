@@ -8,6 +8,5 @@
     "incremental": false,
     "types": ["node"]
   },
-  "include": ["worker/**/*.ts", "lib/**/*.ts", "scripts/**/*.ts"],
-  "exclude": ["scripts/test-*.ts"]
+  "include": ["worker/**/*.ts", "lib/**/*.ts", "scripts/**/*.ts"]
 }
