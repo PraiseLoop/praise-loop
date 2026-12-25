@@ -1035,6 +1035,9 @@ contract, including container idempotency. No test can reach Meta.
 
 ### App Review and timing
 
+The Facebook-only submission draft, recording plan and current blockers are in
+[meta-app-review.md](meta-app-review.md).
+
 Serving owners outside the tester's Business requires **Advanced Access**, which requires **App
 Review** and **Business Verification**. The path:
 
