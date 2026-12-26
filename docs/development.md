@@ -240,9 +240,9 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/effective_memory
 TEST_REDIS_URL=redis://localhost:6379 npm test
 ```
 
-`scripts/test-meta-publish.ts` and `scripts/test-posting-worker.ts` seed synthetic owners, pages
+`tests/integration/meta-publish.test.ts` and `tests/integration/posting-worker.test.ts` seed synthetic owners, pages
 and drafts, inject a fake Meta client and check the full state machine, the gate, retries,
-idempotency and the public media link. `scripts/test-meta-connections-browser.ts` walks
+idempotency and the public media link. `tests/browser/meta-connections.test.ts` walks
 `/connections` in a production build with no Meta credentials and asserts that no request goes to
 Meta.
 
@@ -429,11 +429,19 @@ closed with `email_unavailable`; the app still starts and serves other routes.
 ## Tests, lint, typecheck, build
 
 ```bash
-npm test          # pipeline + branding routes + caption decoding + media smoke + tooling regressions (synthetic, no external services)
+npm run test:unit         # pure logic; needs nothing running
+npm run test:integration  # needs TEST_DATABASE_URL and TEST_REDIS_URL
+npm test                  # both of the above
+npm run test:browser      # needs TEST_DATABASE_URL, npm run build and Chromium (CHROMIUM_PATH)
 npm run lint      # ESLint
 npm run typecheck # tsc --noEmit
 npm run build     # next build
 ```
+
+Add a name to run matching suites only: `npm run test:integration -- posting-worker`. The commands
+stop with an error when a service they need is not configured, instead of skipping. All data is
+synthetic and no outside service is called. [AGENTS.md](../AGENTS.md) says which folder a test
+belongs in. CI runs each type as its own job (`.github/workflows/ci.yml`).
 
 ### Opt-in live-provider verification
 
@@ -591,7 +599,7 @@ own `postgres`, and the password passes the rules. `web` and `worker` don't wait
 refused seed never blocks a deploy. The demo addresses are `.invalid`, so the weekly email is
 turned off for them and the Resend transport drops any mail to `@praiseloop.invalid`. The
 one-click demo buttons stay off on the dev site (they need a non-production build).
-- Keep it in step with `docker-compose.yml`. `scripts/test-tooling.ts` fails when a
+- Keep it in step with `docker-compose.yml`. `tests/unit/tooling.test.ts` fails when a
   variable it passes to a service is missing from the standalone file.
 - `ops/backup.sh` and `ops/restore.sh` use `docker compose ... exec`, which needs the
   file and the stack's project name: set `COMPOSE="docker compose -p <stack name> -f docker-compose.standalone.yml"`
@@ -614,7 +622,7 @@ What is logged in **both** modes, and so is safe to keep: ids, states, HTTP stat
 names and codes, counts, durations, and whether a setting is present. **Never** logged: tokens, client
 secrets, OAuth `code`/`state`/verifier, cookies or Authorization headers, request bodies or query strings,
 captions, quotes, review text, email addresses. `lib/log.ts` enforces this by field name and replaces any
-long token-like string, so a careless call site still cannot leak; `scripts/test-log.ts` proves it.
+long token-like string, so a careless call site still cannot leak; `tests/unit/log.test.ts` proves it.
 
 Where to look:
 

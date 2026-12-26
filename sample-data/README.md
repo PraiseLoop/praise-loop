@@ -7,12 +7,12 @@ templates for the pilot, and the inputs the dev seeder and tests read.
   file per business or business type, named after the business
   (`<business-name>.csv`).
 - `takeout/` holds synthetic Google Takeout Business Profile `reviews.json` files read by
-  `scripts/test-takeout-import.ts` and the onboarding browser walkthrough:
+  `tests/integration/takeout-import.test.ts` and the onboarding browser walkthrough:
   `reviews.json` covers forgiving variants, and `reviews-real-shape.json` mirrors the
   structure confirmed on a real export (2026-11-25); see
   [docs/integrations.md](../docs/integrations.md#google-takeout-review-import-233--format-confirmed-2026-11-25).
 - `pilot/` holds the synthetic pilot ledger used as a template in
-  [docs/pilot.md](../docs/pilot.md) and read by `scripts/test-pilot.ts`.
+  [docs/pilot.md](../docs/pilot.md) and read by `tests/unit/pilot.test.ts`.
 
 `npm run dev:seed` loads every file in `csv/` that it lists in
 `scripts/seed/fixtures.ts` through the real CSV import, so the drafts it creates
