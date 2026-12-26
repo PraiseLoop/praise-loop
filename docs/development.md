@@ -433,6 +433,7 @@ npm run test:unit         # pure logic; needs nothing running
 npm run test:integration  # needs TEST_DATABASE_URL and TEST_REDIS_URL
 npm test                  # both of the above
 npm run test:browser      # needs TEST_DATABASE_URL, npm run build and Chromium (CHROMIUM_PATH)
+npm run test:e2e          # same, plus TEST_REDIS_URL and openssl
 npm run lint      # ESLint
 npm run typecheck # tsc --noEmit
 npm run build     # next build
@@ -442,6 +443,13 @@ Add a name to run matching suites only: `npm run test:integration -- posting-wor
 stop with an error when a service they need is not configured, instead of skipping. All data is
 synthetic and no outside service is called. [AGENTS.md](../AGENTS.md) says which folder a test
 belongs in. CI runs each type as its own job (`.github/workflows/ci.yml`).
+
+The e2e test (`tests/e2e/full-journey.test.ts`, #345) starts the built web app and the real worker and
+walks from sign-up to a published Facebook post. Each process gets only the environment that
+`docker-compose.yml` passes to it, so a setting missing from one of them fails the test. A preload
+(`tests/support/route-outside-calls.cjs`) sends every `fetch` to another host to local stand-ins for
+Resend, OpenAI and Meta; any other call fails the test. To follow a new outside service, add it to
+`tests/support/outside-services.ts`.
 
 ### Opt-in live-provider verification
 

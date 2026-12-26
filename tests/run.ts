@@ -15,7 +15,8 @@ import { join } from "node:path";
 const NEEDS: Record<string, { env: string[]; build?: boolean; set?: Record<string, string> }> = {
   unit: { env: [] },
   integration: { env: ["TEST_DATABASE_URL", "TEST_REDIS_URL"] },
-  browser: { env: ["TEST_DATABASE_URL"], build: true, set: { TEST_BROWSER: "1", TEST_AUTH_HTTP: "1" } }
+  browser: { env: ["TEST_DATABASE_URL"], build: true, set: { TEST_BROWSER: "1", TEST_AUTH_HTTP: "1" } },
+  e2e: { env: ["TEST_DATABASE_URL", "TEST_REDIS_URL"], build: true }
 };
 
 function fail(message: string): never {
