@@ -31,7 +31,7 @@ Define and maintain the core stack in this section as the source of truth:
 
 ### Testing and CI tooling
 
-- Tests: Node `assert` suites run via ts-node, split by type into `tests/unit`, `tests/integration` and `tests/browser`, with synthetic fixtures and no outside services
+- Tests: Node `assert` suites run via ts-node, split by type into `tests/unit`, `tests/integration`, `tests/browser` and `tests/e2e`, with synthetic fixtures and no outside services
 - Lint: ESLint (flat config + typescript-eslint)
 - CI: GitHub Actions. Lint/typecheck, each test type and the production build are separate parallel jobs; the required `verify` check passes only when all of them do
 
