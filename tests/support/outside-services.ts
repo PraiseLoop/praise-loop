@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
 import type { AddressInfo } from "node:net";
 import sharp from "sharp";
-import { TEST_HOST } from "./app-stack";
+import { TEST_HOST, testCertificate } from "./app-stack";
 
 export const SYNTHETIC_META = {
   appId: "100000000000001", appSecret: "synthetic-meta-secret", code: "synthetic-meta-code",
@@ -16,12 +16,12 @@ const read = async (stream: IncomingMessage) => {
   return Buffer.concat(chunks);
 };
 
-/** Fetches like Meta does: no cookies, over the public https address (self-signed in tests). */
+/** Fetches like Meta does: no cookies, over the public https address. */
 export function fetchPublicly(url: string): Promise<{ status: number; body: Buffer }> {
   return new Promise((resolve, reject) => {
     const { hostname, port, pathname, search } = new URL(url);
     if (hostname !== TEST_HOST) return reject(new Error(`not the test site: ${hostname}`));
-    httpsGet({ host: "127.0.0.1", port, path: pathname + search, headers: { host: `${hostname}:${port}` }, rejectUnauthorized: false }, response => {
+    httpsGet({ host: "127.0.0.1", port, path: pathname + search, headers: { host: `${hostname}:${port}` }, servername: hostname, ca: testCertificate().cert }, response => {
       read(response).then(body => resolve({ status: response.statusCode ?? 0, body }), reject);
     }).on("error", reject);
   });
