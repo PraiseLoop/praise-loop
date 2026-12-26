@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PLAN_LIMITS, type EntitlementLimits } from "../../lib/services/entitlements";
 import {
   PLAN_ORDER, PLAN_PRICING, PLAN_ROWS, PLANNED_LIMITS, SHIPPED_LIMITS, UNLISTED_LIMITS, planComparison, planNotes
-} from "../../lib/plansDisplay";
+} from "../../lib/planComparison";
 
 const root = join(__dirname, "../..");
 const read = (file: string) => readFileSync(join(root, file), "utf8");
@@ -81,7 +81,7 @@ assert.doesNotMatch(page, /Upgrade to Business/i, "Business pricing is open (#22
 // Prices wait for a recorded decision. When docs/decisions.md records pricing, the
 // page must carry it; until then no source may print a price.
 const decision = /decision:[^\n]*\b(pricing|price)\b/i.test(read("docs/decisions.md"));
-const sources = ["app/plans/page.tsx", "lib/plansDisplay.ts", "app/page.tsx"].map(read);
+const sources = ["app/plans/page.tsx", "lib/planComparison.ts", "app/page.tsx"].map(read);
 if (decision) {
   assert.ok(PLAN_PRICING, "docs/decisions.md records pricing, so PLAN_PRICING must be set");
   assert.deepEqual(PLAN_PRICING, {

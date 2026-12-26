@@ -1,5 +1,5 @@
 import { transaction } from "../db";
-import { PLAN_ORDER } from "../plansDisplay";
+import { PLAN_ORDER } from "../planComparison";
 import type { Plan, PlanSource } from "./entitlements";
 
 // A provider keeps sending its own statuses; this module decides which of them

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import type { EntitlementsWithUsage } from "../../lib/planDisplay";
+import type { EntitlementsWithUsage } from "../../lib/ownerPlanDisplay";
 import { apiFetch } from "../apiFetch";
 
 // Reads the server's plan and this week's usage; the app never recomputes limits.

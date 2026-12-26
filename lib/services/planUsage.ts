@@ -2,7 +2,7 @@ import { query } from "../db";
 import { validTimezone } from "../timezone";
 import { businessAllowance, entitlementsFor, type Entitlements } from "./entitlements";
 import { generationWeek } from "./generation";
-import type { EntitlementsWithUsage, WeeklyUsage } from "../planDisplay";
+import type { EntitlementsWithUsage, WeeklyUsage } from "../ownerPlanDisplay";
 
 function addDays(day: string, days: number) {
   const date = new Date(`${day}T00:00:00Z`);

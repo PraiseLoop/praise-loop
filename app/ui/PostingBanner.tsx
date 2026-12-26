@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../apiFetch";
-import { setupBanner, type PostingSetup } from "../../lib/posting/postingSetup";
+import { setupBanner, type PostingSetup } from "../../lib/posting/setupBanner";
 import Icon from "./Icon";
 
 // The "is posting set up?" banner (#205). It shows nothing until the server answers, so a

@@ -7,7 +7,7 @@ import BrandPreview from "./BrandPreview";
 import TemplatePicker from "./TemplatePicker";
 import { ColorPicker, readLogo, timezones, TonePicker, type BrandTone } from "./options";
 import { usePlan } from "../ui/usePlan";
-import { planName } from "../../lib/planDisplay";
+import { planName } from "../../lib/ownerPlanDisplay";
 import { isQuoteTemplate, QUOTE_TEMPLATES, QUOTE_TEMPLATE, templateWithinLimit, type QuoteTemplate } from "../../lib/branding";
 
 export default function BrandPage() {

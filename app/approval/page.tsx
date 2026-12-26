@@ -7,7 +7,7 @@ import { useBusiness } from "../AppShell";
 import Icon from "../ui/Icon";
 import PostingBanner from "../ui/PostingBanner";
 import { usePlan } from "../ui/usePlan";
-import { pausedBusinessMessage, weekLimitNotice } from "../../lib/planDisplay";
+import { pausedBusinessMessage, weekLimitNotice } from "../../lib/ownerPlanDisplay";
 import PostCard, { stageOf, type Action, type Draft, type Stage } from "./PostCard";
 import ResultsLine from "./ResultsLine";
 

@@ -358,7 +358,7 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
   go through `signInWithIdentity`, decide explicitly whether its email may link, allow-list the
   public route in the authorization test.
 - **New plan limit**: add to `entitlements.ts` for both plans, the display helpers
-  (`lib/plansDisplay.ts`), the tests, and gate every write path.
+  (`lib/planComparison.ts`), the tests, and gate every write path.
 - **New phone screen/module**: lazy-require any native module, keep logic in small pure modules
   with jest tests, handle 401 through the session provider, and keep the screen working without the
   module.

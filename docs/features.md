@@ -249,7 +249,7 @@ uses, so the banner cannot disagree with who would receive a post. When unavaila
 no connection and says to use Post on each card (the share sheet on a phone, save image and copy
 caption on a computer). Each fixable state links to Connections. In `draft`
 mode a ready business says it is a test (nothing is published); in `live` mode a ready business shows
-nothing. The wording lives in `lib/posting/postingSetup.ts`.
+nothing. The wording lives in `lib/posting/setupBanner.ts`.
 
 ### Not built yet
 
@@ -737,7 +737,7 @@ plan has lapsed.
   themselves moved to the Profile screen (#151) and read the same endpoint. The
   phone shows status only: no upgrade prompt and no link to web checkout, because
   Apple's rules outside the US do not allow it until store purchases exist (#95).
-  Wording lives in `lib/planDisplay.ts` (web) and
+  Wording lives in `lib/ownerPlanDisplay.ts` (web) and
   `mobile/src/queue/planSummary.ts` (phone) and both are covered by tests.
   An installed app accepts any non-empty plan name the server sends, so a new
   tier cannot break it; a plan it does not recognise keeps the server's name
@@ -802,7 +802,7 @@ has Microsoft credentials, the landing page adds "Continue with Microsoft" too
 treats `/plans` as a bare route, like `/` and onboarding, so the signed-out
 sign-in wall does not hide it.
 
-- The comparison is worded in `lib/plansDisplay.ts` and rendered from
+- The comparison is worded in `lib/planComparison.ts` and rendered from
   `PLAN_LIMITS` in `lib/services/entitlements.ts`; the page keeps no copy of the
   numbers. `tests/unit/plans.test.ts` fails when a limit changes, when a new limit
   is not classified as shipped, planned or unlisted, or when a limit without a
@@ -1487,7 +1487,7 @@ every owner-facing page has to work at phone width, not only on a desktop.
 - `tests/browser/phone-width.test.ts` (part of `npm run test:browser`) signs in to
   a synthetic owner and loads `/approval` (with its one results line, no skipped
   posts), `/schedule` (including the Past switch), `/results` (chart and metric
-  tabs), `/reviews`, `/quotes`, `/brand`, `/account`,
+  tabs), `/reviews`, `/brand`, `/account`,
   `/connections`, `/onboarding?new=1`, a finished onboarding carousel, `/plans`,
   and the signed-out landing page with the email-code form open, at both sizes. On
   each it asserts `document.documentElement.scrollWidth <= innerWidth`, no visible
