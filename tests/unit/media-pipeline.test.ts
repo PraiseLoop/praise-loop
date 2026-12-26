@@ -6,13 +6,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDraftGenerationRunner } from "../../lib/services/draftPipeline";
 import { selectQuoteCandidates } from "../../lib/services/quoteSelector";
 import { renderDraftImage } from "../../lib/services/imageRenderer";
 
-// End-to-end smoke (issue #41): import synthetic reviews, select quotes,
-// generate fake-provider captions, render, persist, and fetch the image back
-// through the web media route. No API key, no external network, no database.
+// Media smoke (issue #41): select a quote from a synthetic review, render it,
+// persist the image, and fetch it back through the web media route. No API key, no external network, no database.
 
 const dbModule = require("../../lib/db");
 
@@ -23,24 +21,7 @@ async function main() {
   const previousMediaRoot = process.env.MEDIA_ROOT;
   process.env.MEDIA_ROOT = mediaDir;
 
-  const updatedImages: Array<{ id: number; imagePath: string }> = [];
-  const updatedCaptions: Array<{ id: number; caption: string }> = [];
-
   dbModule.query = async (sql: string) => {
-    if (sql.includes("FROM businesses")) {
-      return {
-        rows: [
-          {
-            id: 7,
-            name: "Cafe Nova",
-            brand_colors: { primary: "#112233", secondary: "#334455" },
-            logo_url: null,
-            brand_tone: "premium"
-          }
-        ],
-        rowCount: 1
-      };
-    }
     if (sql.includes("FROM reviews")) {
       return {
         rows: [
@@ -62,43 +43,14 @@ async function main() {
   };
 
   try {
-    const run = createDraftGenerationRunner({
-      listBusinesses: async () => {
-        const res = await dbModule.query("SELECT id, name, brand_colors, logo_url, brand_tone FROM businesses");
-        return res.rows;
-      },
-      selectQuoteCandidates,
-      generateCaptionVariants: async () => ({
-        friendly: "Cafe Nova made our day ☕",
-        premium: "An elevated evening, made memorable at Cafe Nova.",
-        playful: "Coffee joy unlocked at Cafe Nova!"
-      }),
-      updateDraftCaption: async (id, caption) => {
-        updatedCaptions.push({ id, caption });
-      },
-      renderDraftImage,
-      updateDraftImagePath: async (id, imagePath) => {
-        updatedImages.push({ id, imagePath });
-      },
-      markDraftFailed: async () => {
-        throw new Error("should not mark failed in smoke test");
-      }
+    const [candidate] = await selectQuoteCandidates(7, 5);
+    assert.deepEqual([candidate.draftPostId, candidate.reviewId], [101, 501]);
+    const { publicPath } = await renderDraftImage({
+      draftPostId: candidate.draftPostId, businessName: "Cafe Nova", quoteText: candidate.quoteText,
+      brandHex: "#112233", secondaryBrandHex: "#334455", logoUrl: null, brandTone: "premium"
     });
-
-    const result = await run({ perBusinessLimit: 5 });
-
-    assert.deepEqual(result, {
-      businessesScanned: 1,
-      candidatesInserted: 1,
-      draftsCompleted: 1,
-      draftsFailed: 0
-    });
-    assert.deepEqual(updatedCaptions, [
-      { id: 101, caption: "An elevated evening, made memorable at Cafe Nova." }
-    ]);
-    assert.equal(updatedImages[0].id, 101);
-    assert.match(updatedImages[0].imagePath, /^\/api\/media\/draft-101-[a-f0-9]{20}\.png$/);
-    const filename = updatedImages[0].imagePath.split("/").pop()!;
+    assert.match(publicPath, /^\/api\/media\/draft-101-[a-f0-9]{20}\.png$/);
+    const filename = publicPath.split("/").pop()!;
 
     const renderedPath = join(mediaDir, filename);
     assert.ok(existsSync(renderedPath), "rendered image must persist to the media root");

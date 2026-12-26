@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PLAN_LIMITS, type Plan } from "../../lib/services/entitlements";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../../lib/legalLinks";
-import { PLAN_ORDER, PLAN_PRICING, planComparison, planNotes, publicPlanName } from "../../lib/plansDisplay";
+import { PLAN_ORDER, PLAN_PRICING, planComparison, planNotes, publicPlanName } from "../../lib/planComparison";
 import BrandMark from "../ui/BrandMark";
 import PlanCta, { ProPlanCta } from "./PlanCta";
 import styles from "./plans.module.css";

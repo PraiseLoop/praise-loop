@@ -1,5 +1,5 @@
 import { query, transaction } from "../db";
-import { PLAN_ORDER } from "../plansDisplay";
+import { PLAN_ORDER } from "../planComparison";
 import { sourceForProvider, subscriptionIsActive } from "./subscriptions";
 
 export type Plan = "free" | "pro" | "business";

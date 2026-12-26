@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { databaseFixture } from "../support/db-fixture";
 import { sessionHash } from "../../lib/auth-adapter";
 import { PLAN_LIMITS, businessAllowance, entitlementsFor, entitlementsForPlan, setOwnerPlan } from "../../lib/services/entitlements";
-import { expiryNote, formatLocalDate, pausedBusinessMessage, quotaMetMessage, weekLimitNotice } from "../../lib/planDisplay";
+import { expiryNote, formatLocalDate, pausedBusinessMessage, quotaMetMessage, weekLimitNotice } from "../../lib/ownerPlanDisplay";
 import { entitlementsWithUsage, localMidnight, weeklyUsage } from "../../lib/services/planUsage";
 import { processGeneration, requestGeneration, type GenerationDeps } from "../../lib/services/generation";
 import { renderDraftImage } from "../../lib/services/imageRenderer";

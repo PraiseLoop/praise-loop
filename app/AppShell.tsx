@@ -57,7 +57,7 @@ const nav: NavItem[] = [
   { href: "/approval", label: "This week", icon: "week", match: ["/approval"], phone: true },
   { href: "/results", label: "Results", icon: "results", match: ["/results"], phone: true },
   { href: "/schedule", label: "Schedule", icon: "calendar", match: ["/schedule"], phone: true },
-  { href: "/reviews", label: "Reviews", icon: "reviews", match: ["/reviews", "/quotes"], phone: true },
+  { href: "/reviews", label: "Reviews", icon: "reviews", match: ["/reviews"], phone: true },
   { href: "/brand", label: "Brand", icon: "palette", match: ["/brand"] }
 ];
 

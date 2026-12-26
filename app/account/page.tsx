@@ -7,7 +7,7 @@ import { signIn, signOut } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { ADD_NAME_HINT, ADD_NAME_PROMPT, displayName } from "../../lib/profileDisplay";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../../lib/legalLinks";
-import { expiryNote, formatLocalDate, pausedBusinessMessage, planName, quotaMetMessage } from "../../lib/planDisplay";
+import { expiryNote, formatLocalDate, pausedBusinessMessage, planName, quotaMetMessage } from "../../lib/ownerPlanDisplay";
 import { usePlan } from "../ui/usePlan";
 import BillingActions from "./BillingActions";
 import PasswordForm from "./PasswordForm";

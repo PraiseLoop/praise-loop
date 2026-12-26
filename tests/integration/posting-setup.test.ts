@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { NextRequest } from "next/server";
 import { databaseFixture } from "../support/db-fixture";
 import { sessionHash } from "../../lib/auth-adapter";
-import { setupBanner, setupState, type PostingSetup } from "../../lib/posting/postingSetup";
+import { setupBanner, setupState, type PostingSetup } from "../../lib/posting/setupBanner";
 import { getPostingSetup } from "../../lib/services/postingSetup";
 
 // The "is posting set up?" banner (#205) and the connected-state rule for direct

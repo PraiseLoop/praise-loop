@@ -1,4 +1,4 @@
-import { planName } from "./planDisplay";
+import { planName } from "./ownerPlanDisplay";
 import type { Plan } from "./services/entitlements";
 
 // The checkout redirect carries only a result, never the plan: the server's

@@ -151,7 +151,8 @@ async function main() {
             await page.getByTestId("results-google-invite").waitFor();
             await assertPhoneLayout(page, "Results", width);
             await visit("/reviews", () => page.getByRole("table").waitFor(), "Reviews");
-            await visit("/quotes", () => page.getByRole("heading", { name: "Quote selector + caption generation" }).waitFor(), "Quotes tool");
+            // The old quotes tool is gone; a saved link lands on This Week.
+            await page.goto(`${base}/quotes`); await page.waitForURL(/\/approval/);
             await visit("/brand", async () => { await page.getByRole("heading", { name: "Brand", exact: true }).waitFor(); await page.getByRole("button", { name: "Save changes" }).waitFor(); }, "Brand");
             await visit("/account", () => page.getByRole("heading", { name: "Sign-in methods" }).waitFor(), "Account");
             await visit("/connections", async () => { await page.getByRole("heading", { name: "Instagram and Facebook" }).waitFor(); assert.equal(await page.getByRole("heading", { name: "Buffer", exact: true }).count(), 0, "no Buffer section"); await page.getByText(/share sheet on your phone/).waitFor(); }, "Connections");

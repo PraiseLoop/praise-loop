@@ -1,5 +1,5 @@
 import { query } from "../db";
-import { setupState, type PostingGate, type PostingSetup } from "../posting/postingSetup";
+import { setupState, type PostingGate, type PostingSetup } from "../posting/setupBanner";
 import { metaConfigured } from "./metaConnection";
 import { postingMode } from "./postingGate";
 import { selectPostingProvider, type PostingProvider } from "./postingGate";

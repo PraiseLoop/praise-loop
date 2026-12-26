@@ -735,7 +735,7 @@ Status: the feasibility gate passed (#244). The stub and its fake adapter are in
 `lib/services/postingWorker.ts` with the JPEG variant in `lib/services/imageRenderer.ts`.
 The `/connections` setup screen is in `app/connections/page.tsx` with its pure rules in
 `lib/meta/connectionsView.ts`, and the posting banner says automatic posting is
-unavailable when the app is unconfigured (`lib/posting/postingSetup.ts`). Worker publishing and the screen are **built and tested with a fake
+unavailable when the app is unconfigured (`lib/posting/setupBanner.ts`). Worker publishing and the screen are **built and tested with a fake
 client only**. The **live Graph publishing client is built (2026-12-09)** and tested offline with an
 injected fetch: exact endpoint URLs, form bodies, error mapping and id guards, all with no
 network. **The first live Facebook Page post succeeded on dev on 2026-12-24** in Development mode
