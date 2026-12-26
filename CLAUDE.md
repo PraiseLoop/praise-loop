@@ -19,9 +19,10 @@ npm test                 # unit + integration; run before requesting review
 npm run test:unit        # no services needed
 npm run test:integration # needs TEST_DATABASE_URL and TEST_REDIS_URL
 npm run test:browser     # needs TEST_DATABASE_URL, Chromium and npm run build
+npm run test:e2e         # web + worker together; needs all of the above
 ```
 
-**Work test first and put each test in the right folder: read `AGENTS.md`.** Tests are plain `assert` scripts, not a framework, in `tests/unit`, `tests/integration` and `tests/browser`. The runner finds `*.test.ts` files by itself. Run one by name with `npm run test:integration -- <name>`.
+**Work test first and put each test in the right folder: read `AGENTS.md`.** Tests are plain `assert` scripts, not a framework, in `tests/unit`, `tests/integration`, `tests/browser` and `tests/e2e`. The runner finds `*.test.ts` files by itself. Run one by name with `npm run test:integration -- <name>`.
 
 Suites that use `databaseFixture` (`tests/support/db-fixture.ts`) skip themselves when run directly without `TEST_DATABASE_URL`, which looks like a pass. The npm commands refuse to start instead, so use those. The fixture creates a throwaway schema.
 

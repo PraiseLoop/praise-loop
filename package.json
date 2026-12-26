@@ -16,6 +16,7 @@
     "test:unit": "ts-node tests/run.ts unit",
     "test:integration": "ts-node tests/run.ts integration",
     "test:browser": "ts-node tests/run.ts browser",
+    "test:e2e": "ts-node tests/run.ts e2e",
     "test:live": "npx ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' tests/live/live-provider.test.ts",
     "db:migrate": "npx ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' scripts/migrate.ts",
     "db:health": "npx ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' scripts/db-health.ts",
