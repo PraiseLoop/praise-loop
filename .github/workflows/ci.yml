@@ -126,10 +126,48 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
       - run: npm run test:browser -- --shard=${{ matrix.shard }}/2
 
+  # The web app and worker together, from sign-up to a published post (#345).
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: praise_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:synthetic-ci-only@localhost:5432/praise_test
+      TEST_REDIS_URL: redis://localhost:6379
+      CHROMIUM_PATH: playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: next-build
+          path: .next
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:e2e
+
   # Passes only when every job above succeeded. `always()` matters: without it a failed
   # job would leave this one skipped, and GitHub counts a skipped required check as passing.
   verify:
-    needs: [static, unit, integration, build, browser]
+    needs: [static, unit, integration, build, browser, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:

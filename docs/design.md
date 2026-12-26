@@ -365,7 +365,7 @@ Open work and blockers are tracked in GitHub issues; this table is a snapshot.
 - **New env variable**: `.env.example`, both compose files (web/mobile service as needed),
   `docs/development.md`, and fail closed when unset.
 - **Tests**: write the failing test first. Plain `assert` scripts in `tests/unit`,
-  `tests/integration` or `tests/browser` ([AGENTS.md](../AGENTS.md) says which); phone tests are jest
+  `tests/integration`, `tests/browser` or `tests/e2e` ([AGENTS.md](../AGENTS.md) says which); phone tests are jest
   under `mobile/__tests__`. `npm test` needs `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
   Run `npm run lint && npm run typecheck && npm test`, and `cd mobile && npm run typecheck && npm run lint && npm test`.
 

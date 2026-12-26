@@ -28,6 +28,7 @@ Each type has its own folder, command and CI job. Use the first one that can pro
 | `tests/unit` | Pure logic and rendering. No database, no network | Nothing | `npm run test:unit` |
 | `tests/integration` | Services, route handlers and SQL against a real database | Postgres, Redis | `npm run test:integration` |
 | `tests/browser` | One screen or HTTP surface in the production build, with seeded data | Postgres, Chromium, `npm run build` | `npm run test:browser` |
+| `tests/e2e` | A whole customer journey with the real web app and worker running together. Keep these few | Postgres, Redis, Chromium, `openssl`, `npm run build` | `npm run test:e2e` |
 | `tests/live` | Opt-in calls to a paid provider. Never in CI | Real key, owner's say-so | `npm run test:live` |
 | `mobile/__tests__` | The phone app (Jest) | `cd mobile` | `npm test` |
 
@@ -37,7 +38,8 @@ Each type has its own folder, command and CI job. Use the first one that can pro
 - Suites are plain `assert` scripts, each run in its own process. Use synthetic data only and fake
   every outside service.
 - Before asking for review: `npm run lint && npm run typecheck && npm test`, plus
-  `npm run test:browser` when a screen changed.
+  `npm run test:browser` when a screen changed and `npm run test:e2e` when web, worker or compose
+  settings changed.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
