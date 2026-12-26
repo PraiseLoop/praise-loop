@@ -16,11 +16,21 @@ const freePort = () => new Promise<number>((done, reject) => {
 /** The app refuses to give Meta a localhost image link, so the test site has a name. It never leaves this machine. */
 export const TEST_HOST = "app.praiseloop.test";
 
+let certificate: { key: Buffer; cert: Buffer } | undefined;
+/** A throwaway certificate for the test site, made once per run. Callers trust this one instead of skipping the check. */
+export function testCertificate() {
+  if (certificate) return certificate;
+  const folder = mkdtempSync(join(tmpdir(), "praise-e2e-cert-"));
+  try {
+    const key = join(folder, "key.pem"), cert = join(folder, "cert.pem");
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", `/CN=${TEST_HOST}`, "-addext", `subjectAltName=DNS:${TEST_HOST}`, "-keyout", key, "-out", cert], { stdio: "ignore" });
+    return certificate = { key: readFileSync(key), cert: readFileSync(cert) };
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+}
+
 /** An https front door, like the tunnel in production: secure cookies and public image links need it. */
-async function httpsProxy(folder: string, port: number) {
-  const key = join(folder, "key.pem"), cert = join(folder, "cert.pem");
-  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", `/CN=${TEST_HOST}`, "-keyout", key, "-out", cert], { stdio: "ignore" });
-  const server = createHttpsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (incoming, outgoing) => {
+async function httpsProxy(port: number) {
+  const server = createHttpsServer(testCertificate(), (incoming, outgoing) => {
     const upstream = httpRequest({ host: "127.0.0.1", port, path: incoming.url, method: incoming.method, headers: { ...incoming.headers, "x-forwarded-proto": "https" } }, response => {
       outgoing.writeHead(response.statusCode ?? 502, response.headers); response.pipe(outgoing);
     });
@@ -42,7 +52,7 @@ export async function appStack(
 ) {
   const folder = mkdtempSync(join(tmpdir(), "praise-e2e-"));
   const port = await freePort();
-  const proxy = await httpsProxy(folder, port);
+  const proxy = await httpsProxy(port);
   const processes: { name: string; child: ChildProcess; output: string[] }[] = [];
   const values = { ...options.settings(proxy.base), NEXTAUTH_URL: proxy.base };
 
