@@ -7,6 +7,7 @@ import { throttleCleanupTick } from "../lib/services/throttleCleanup";
 import { generationQueue, generationTick } from "../lib/services/generationQueue";
 import { postingMode, postingTick } from "../lib/services/postingWorker";
 import { googleReviewSyncEnabled } from "../lib/integrations/googleReviews";
+import { googlePostTick } from "../lib/services/googlePosts";
 import { googleSyncTick } from "../lib/services/googleSync";
 import { googlePerformanceEnabled, googlePerformanceTick } from "../lib/services/googlePerformance";
 const { queue,worker } = generationQueue();
@@ -19,6 +20,7 @@ function tick() {
   if (stopped || active) return;
   active = step("generation", () => generationTick(queue))
     .then(() => step("posting", () => postingTick()))
+    .then(() => step("google_posts", () => googlePostTick()))
     .then(() => step("push", () => pushTick()))
     .then(() => step("email", () => emailTick()))
     .then(() => step("reminder", () => reminderTick()))

@@ -12,6 +12,10 @@ Decision log to capture architecture/product calls and why they were made.
 
 ## Log
 
+- Date: 2026-12-29
+  Decision: A Google post is tracked apart from the draft and its slot, and leaves the card in Ready to post (#312)
+  Why: One approved post may also be shared to Instagram or Facebook, so publishing to Google must not move the draft or take its posting slot. `google_posts` holds one row per draft, sent by the worker behind the shared `POSTING_MODE` gate, with no resend after an unproven create. Keeping the card in place was chosen by the project coordinator, not yet by the owner; moving a live post to Past is a small change if they prefer it.
+
 - Date: 2026-12-25
   Decision: Split tests by type into folders, run each type as its own CI job, and work test first (#344)
   Why: The owner wants the types kept separate and run in parallel. Suites are found by folder instead of listed in `package.json`, where they caused merge conflicts, and the runner fails when a service is missing instead of skipping. `verify` stays as the one required check and only gathers the results, so the master ruleset does not change.

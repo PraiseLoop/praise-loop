@@ -107,6 +107,10 @@ async function seedOwner(client: PoolClient, owner: string, label: string, withD
     "INSERT INTO google_connections(business_id,owner_id,location_name) VALUES($1,$2,'accounts/1/locations/2')",
     [business, owner]
   );
+  await client.query(
+    "INSERT INTO google_posts(draft_id,business_id,caption_text,image_path,location_name) VALUES($1,$2,'Synthetic','/api/media/synthetic.png','accounts/1/locations/2')",
+    [draft, business]
+  );
   // Performance metrics (#323) have no owner_id: they must cascade with the business.
   await client.query(
     "INSERT INTO google_daily_metrics(business_id,day,metric,value) VALUES($1,'2026-11-01','views',7)",
@@ -288,7 +292,7 @@ async function main() {
         "google_oauth_states", "google_pending_grants",
         "apify_review_places", "apify_review_runs",
         "reviews", "draft_posts", "generation_periods", "generation_jobs",
-        "posting_slot_claims", "push_deliveries", "posting_reminders"
+        "posting_slot_claims", "google_posts", "push_deliveries", "posting_reminders"
       ]) {
         assert.ok(beforeA[table] > 0, `${table} has owner A data before deletion`);
       }

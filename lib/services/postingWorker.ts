@@ -83,7 +83,10 @@ export async function resolvePublicImage(token: string, format: "png" | "jpg" = 
   if (!IMAGE_TOKEN_PATTERN.test(token)) return null;
   const result = await query<{ image_path: string | null }>(
     `SELECT d.image_path FROM posting_slot_claims c JOIN draft_posts d ON d.id=c.draft_id
-     WHERE c.image_token_hash=$1 AND c.image_expires_at>now() AND c.state IN ('submitting','submitted','unknown','drafted')`,
+     WHERE c.image_token_hash=$1 AND c.image_expires_at>now() AND c.state IN ('submitting','submitted','unknown','drafted')
+     UNION ALL
+     SELECT image_path FROM google_posts
+     WHERE image_token_hash=$1 AND image_expires_at>now() AND state IN ('submitting','processing','unknown')`,
     [hashImageToken(token)]
   );
   const path = result.rows[0]?.image_path;

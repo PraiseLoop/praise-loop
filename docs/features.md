@@ -1498,3 +1498,27 @@ every owner-facing page has to work at phone width, not only on a desktop.
   real phone browser (keyboard, safe areas, iOS zoom, share sheet) is still an owner
   task on the roadmap.
 - Rollback: revert the CSS and the browser test; nothing persists.
+
+## Post to Google (#312)
+
+An approved post card shows **Post to Google** when `POSTING_MODE` is `draft` or `live`,
+Google review sync is configured, the plan has `automaticPosting`, and the business has an
+active Google connection. The click is the owner's approval to publish that one post;
+nothing is queued any other way.
+
+- The request is stored in `google_posts` (one row per draft) and the worker sends it on
+  its next tick (up to `DRAFT_PIPELINE_INTERVAL_MS`, 60 s by default). Plan, connection,
+  location, caption and image are re-checked then: editing, unapproving or skipping the
+  post first withdraws it. A request older than two hours is not sent.
+- The card shows sending, checking, posted (with Google's link), not published, or "we're
+  not sure". An unproven outcome is never resent; the owner checks their profile and says
+  which it was.
+- The draft stays **approved** and in Ready to post, so it can still be shared to
+  Instagram or Facebook. Once live it cannot be sent to Google again. A Google post does
+  not yet count as posted on the Results page.
+- `draft` mode runs the checks and sends nothing.
+- The image uses the tokenized `/api/public-media` link, revoked when the post settles.
+
+Not built: sending automatically on posting days, and the phone app. Tests:
+`tests/integration/google-post.test.ts`, `tests/unit/google-post-view.test.ts`,
+`tests/browser/google-post.test.ts`. Rollback: set `POSTING_MODE=off` to stop all sends.
