@@ -23,4 +23,5 @@ const failed = googlePostView({ google_state: "error", google_error_code: "SECRE
 assert.equal(failed.canPost, true);
 assert.equal(JSON.stringify(failed).includes("SECRET_RAW"), false);
 assert.match(googlePostView({ google_state: "error", google_error_code: "needs_reconnect" })!.detail!, /Reconnect/);
+assert.equal(googlePostView({ google_state: "live", google_outdated: true })!.headline, "An earlier version was posted to Google");
 console.log("google post view tests passed");

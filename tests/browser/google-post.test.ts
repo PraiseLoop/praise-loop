@@ -40,6 +40,18 @@ async function main() {
           assert.equal(await page.getByRole("button", { name: "Post to Google" }).count(), 0, "no second send");
           assert.equal((await c.query("SELECT state FROM google_posts")).rows[0].state, "queued");
           assert.equal(await page.getByRole("region", { name: /^Ready to post · 1$/ }).count(), 1, "the card stays for other sharing");
+          // Shared elsewhere, the card moves to Past; an unproven Google post can still be settled there.
+          await c.query("UPDATE google_posts SET state='unknown'");
+          await c.query("UPDATE draft_posts SET status='shared',shared_at=now()");
+          await page.goto(`${base}/schedule?view=past`);
+          await page.getByText("We’re not sure Google got this").waitFor();
+          await page.getByRole("button", { name: "It’s on Google" }).click();
+          await page.getByText("Posted to Google").waitFor();
+          assert.equal((await c.query("SELECT state FROM google_posts")).rows[0].state, "live");
+          await page.goto(`${base}/approval`);
+          await c.query("UPDATE google_posts SET state='queued'");
+          await c.query("UPDATE draft_posts SET status='approved',shared_at=NULL");
+          await page.getByText("Sending to Google…").waitFor();
           if (process.env.SCREENSHOT) await page.getByRole("article").screenshot({ path: process.env.SCREENSHOT });
           assert.deepEqual(errors, []);
         } finally { await browser.close(); }

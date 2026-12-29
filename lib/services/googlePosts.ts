@@ -29,7 +29,9 @@ type Outcome = { status: number; error?: string };
 
 /** The same settings the Google connection needs; without them nothing is offered. */
 function configured(env: Env) {
-  return googleReviewSyncEnabled(env) && Buffer.from(env.GOOGLE_TOKEN_KEY ?? "", "base64").length === 32;
+  return googleReviewSyncEnabled(env) && Buffer.from(env.GOOGLE_TOKEN_KEY ?? "", "base64").length === 32
+    // Google fetches the image itself, so a live send needs an https address.
+    && (postingMode(env) !== "live" || !!publicMediaUrl("probe", "jpg", env));
 }
 
 async function activeLocation(businessId: number, ownerId: string): Promise<string | null> {
@@ -149,8 +151,9 @@ async function reserve(mode: "draft" | "live", at: number, deps: GooglePostDeps)
     if (!connection || connection.location_name !== row.location_name) return fail("not_connected");
     const token = newImageToken();
     const imageUrl = publicMediaUrl(token, "jpg", deps.env ?? process.env);
-    if (!imageUrl || !(await ensureDraftJpeg(row.image_path))) return fail("media_url_unavailable");
+    if (!(await ensureDraftJpeg(row.image_path))) return fail("draft_unavailable");
     if (mode === "draft") { await settle(draftId, "queued", "drafted", at); return "drafted" as const; }
+    if (!imageUrl) return fail("media_url_unavailable");
     await c.query(
       `UPDATE google_posts SET state='submitting',attempts=attempts+1,image_token_hash=$2,image_expires_at=$3,
          next_attempt_at=NULL,updated_at=$4 WHERE draft_id=$1`,
@@ -165,8 +168,8 @@ async function retryLater(post: Reserved, delayMs: number, at: number, code: str
   if (post.attempts >= MAX_SUBMIT_ATTEMPTS) { await settle(post.draftId, "submitting", "error", at, code); return "failed"; }
   const wait = Math.min(Math.max(delayMs, FIRST_POLL_MS), MAX_RETRY_WAIT_MS);
   await query(
-    "UPDATE google_posts SET state='queued',image_token_hash=NULL,next_attempt_at=$2,updated_at=$3 WHERE draft_id=$1 AND state='submitting'",
-    [post.draftId, new Date(at + wait), new Date(at)]
+    "UPDATE google_posts SET state='queued',image_token_hash=NULL,next_attempt_at=$2,updated_at=$3,error_code=$4 WHERE draft_id=$1 AND state='submitting'",
+    [post.draftId, new Date(at + wait), new Date(at), code]
   );
   return "requeued";
 }
@@ -226,6 +229,10 @@ async function poll(row: { draft_id: string; business_id: string; post_name: str
     } catch (error) {
       retryAfter = error instanceof GoogleApiError ? error.retryAfterMs : 0;
       log.warn("google_post_poll_failed", { draftId, ...errorFields(error) });
+      if (error instanceof GoogleApiError && error.code === "invalid_grant") {
+        await markConnectionFailure({ id: connection.id, encryptedRefreshToken: connection.encrypted_refresh_token! }, "revoked", "access_revoked");
+        return (await settle(draftId, "processing", "unknown", at, "needs_reconnect")) ? "unknown" : null;
+      }
     }
   }
   if (state === "LIVE") return (await settle(draftId, "processing", "live", at)) ? "live" : null;
@@ -248,11 +255,20 @@ export async function googlePostTick(deps: GooglePostDeps = {}): Promise<GoogleP
     [new Date(now() - GOOGLE_POST_STALE_MS)]
   );
   for (const row of stale.rows) if (await settle(Number(row.draft_id), "submitting", "unknown", now(), "interrupted")) result.unknown += 1;
-  const late = await query<{ draft_id: string }>(
-    "SELECT draft_id FROM google_posts WHERE state='queued' AND requested_at<$1",
+  // A request still queued because Google asked us to wait keeps that as its reason.
+  const late = await query<{ draft_id: string; attempts: number; error_code: string | null }>(
+    "SELECT draft_id,attempts,error_code FROM google_posts WHERE state='queued' AND requested_at<$1",
     [new Date(now() - GOOGLE_POST_LATE_MS)]
   );
-  for (const row of late.rows) if (await settle(Number(row.draft_id), "queued", "error", now(), "late")) result.failed += 1;
+  for (const row of late.rows) if (await settle(Number(row.draft_id), "queued", "error", now(), row.error_code ?? "late")) result.failed += 1;
+  // With the gate off or Google unconfigured nothing polls, so age sent posts out here.
+  if (mode !== "live" || !configured(env)) {
+    const orphaned = await query<{ draft_id: string }>(
+      "SELECT draft_id FROM google_posts WHERE state='processing' AND submitted_at<$1",
+      [new Date(now() - GOOGLE_POST_GIVE_UP_MS)]
+    );
+    for (const row of orphaned.rows) if (await settle(Number(row.draft_id), "processing", "unknown", now(), "not_confirmed")) result.unknown += 1;
+  }
 
   if (mode === "off" || !configured(env)) return result;
   const client = clientFor(deps);
