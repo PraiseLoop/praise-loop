@@ -85,7 +85,8 @@ export default function ThisWeekPage() {
           "/api/generation/regenerate": "Making a new version — it’ll appear here shortly",
           "/api/generation/retry": "Trying again — it’ll appear here shortly",
           "/api/posting-slots/cancel": "Cancelled. It’s back in Approved.",
-          "/api/posting-slots/resolve": "Thanks — noted."
+          "/api/posting-slots/resolve": "Thanks — noted.",
+          "/api/drafts/google-post": extra.outcome ? "Thanks — noted." : "Sending to Google"
         };
         setMessage(path === "/api/drafts/status"
           ? { approved: "Approved", archived: "Skipped. You can bring it back in Schedule → Past.", draft: "Moved back to review", shared: "Marked as posted." }[String(extra.status)] ?? "Saved"

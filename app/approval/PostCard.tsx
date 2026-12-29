@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../apiFetch";
 import Icon from "../ui/Icon";
 import { postingView } from "../../lib/posting/postingView";
+import { googlePostView } from "../../lib/posting/googlePostView";
 import {
   confirmShared,
   declineShared,
@@ -26,6 +27,7 @@ export type Draft = {
   rating?: number | null; author_name?: string | null; reviewed_at?: string | null; source?: string | null; source_url?: string | null;
   provider_state?: string | null; job_state?: string | null; error_code?: string | null;
   posting_mode?: string | null; posting_error_code?: string | null; posting_link?: string | null; posting_sent_at?: string | null;
+  google_available?: boolean; google_state?: string | null; google_error_code?: string | null; google_link?: string | null;
   review_id: number | null;
   quote_text: string;
   caption_text: string;
@@ -115,6 +117,9 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
   const editable = stage === "ready" || (stage === "approved" && editing);
   const [badgeClass, badgeText] = badges[stage];
   const posting = postingView(draft);
+  // #312: posting to Google never moves the card, so it can still be shared elsewhere.
+  const google = googlePostView(draft);
+  const canPostToGoogle = stage === "approved" && !editing && draft.google_available === true && (google?.canPost ?? true);
 
   // Web Share API (#274). The PNG is fetched as soon as an approved card
   // renders so the Post button can call navigator.share immediately on click;
@@ -311,6 +316,28 @@ export default function PostCard({ draft, run, busy }: { draft: Draft; run: Acti
             <p className="pl-caption-text"><strong>{posting.headline}</strong></p>
             {posting.detail ? <p className="pl-small pl-muted">{posting.detail}</p> : null}
             {posting.link ? <p className="pl-small"><a href={posting.link} target="_blank" rel="noreferrer">See the post</a></p> : null}
+          </div>
+        ) : null}
+
+        {google ? (
+          <div role="status">
+            <p className="pl-caption-text"><strong>{google.headline}</strong></p>
+            {google.detail ? <p className="pl-small pl-muted">{google.detail}</p> : null}
+            {google.link ? <p className="pl-small"><a href={google.link} target="_blank" rel="noreferrer">See it on Google</a></p> : null}
+          </div>
+        ) : null}
+
+        {canPostToGoogle || google?.actions.length ? (
+          <div className="pl-card-actions">
+            {canPostToGoogle ? (
+              <button type="button" className="pl-btn pl-grow" disabled={busy} onClick={() => void run("/api/drafts/google-post", draft, { confirm: true })}>Post to Google</button>
+            ) : null}
+            {google?.actions.includes("posted") ? (
+              <button type="button" className="pl-btn pl-grow" disabled={busy} onClick={() => void run("/api/drafts/google-post", draft, { outcome: "posted" })}>It’s on Google</button>
+            ) : null}
+            {google?.actions.includes("not_posted") ? (
+              <button type="button" className="pl-btn pl-grow" disabled={busy} onClick={() => void run("/api/drafts/google-post", draft, { outcome: "not_posted" })}>It’s not there</button>
+            ) : null}
           </div>
         ) : null}
 

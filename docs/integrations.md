@@ -294,11 +294,13 @@ old sync stats, and the dev seeder no longer creates a fake connection.
 
 ## Google Business Profile posts (#312) — checked 2026-11-29
 
-Status: feasible. The v4 `localPosts` create and get endpoints are live and the
-`business.manage` scope owners already grant for review sync covers both. An offline
-client (`createLocalPost`, `getLocalPost`) is built in `lib/integrations/googleBusiness.ts`
-and tested with an injected fake fetch. **No UI, route, worker, live call or live post
-exists yet**, and nothing here authorises a post on an owner's profile.
+Status: built and tested offline; **no live call or live post has been made**. The v4
+`localPosts` create and get endpoints are live and the `business.manage` scope owners
+already grant for review sync covers both. The client is in
+`lib/integrations/googleBusiness.ts`, the "Post to Google" button, route
+(`/api/drafts/google-post`) and worker step (`lib/services/googlePosts.ts`) are described
+in [features.md](features.md#post-to-google-312). Nothing is offered while
+`POSTING_MODE` is `off`.
 
 ### Official pages read (all fetched 2026-11-29)
 
@@ -408,7 +410,14 @@ The resource and quota pages above replaced them.
   automated use without the owner's specific consent, and the 30-day ceiling on
   storing API content. Plain owner-facing transparency and disconnect stay mandatory.
 
-### Recommended design for part 2
+### Live test (owner, not run)
+
+On dev: set `POSTING_MODE=live` (this also turns on Meta scheduling, which still posts only
+what the owner schedules), then press "Post to Google" on one approved post. Record the
+post name, final state and date, redacted. Check that the image was accepted and how long
+`PROCESSING` lasted. Only after it passes, change the plan and account copy.
+
+### Design (part 2, as built unless noted)
 
 - **Where it appears:** an explicit "Post to Google" action on the approved draft
   card (web first, phone later), next to the existing share/Meta actions. Show it

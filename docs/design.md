@@ -107,7 +107,7 @@ re-queues generation. Scheduling fails closed. Nothing auto-posts.
 | --- | --- |
 | Owners and sign-in | `auth_users`, `auth_accounts` (provider + provider account id → owner), `auth_sessions` (web and mobile, hashed token), `email_sign_in_codes`, `sign_in_alerts`, `password_credentials`, `password_reset_tokens`, `password_throttle` |
 | Business content | `businesses` (brand colours/tone/voice, timezone, weekly target), `reviews`, `draft_posts`, `draft_events` |
-| Generation | `generation_periods`, `generation_jobs`, `posting_slot_claims` |
+| Generation | `generation_periods`, `generation_jobs`, `posting_slot_claims`, `google_posts` (#312) |
 | Plans and usage | `owner_plans`, `owner_plan_events`, `owner_subscriptions`, `billing_events`, `owner_usage` |
 | Notifications | `device_push_tokens`, `push_deliveries`, `weekly_email_deliveries`, `posting_reminders` |
 | Integrations (stubbed/live) | `google_connections` (+ `google_oauth_states`, `google_pending_grants` for #46 connect), `google_daily_metrics` (#323 performance metrics), `apify_review_places`, `apify_review_runs` |
@@ -249,7 +249,7 @@ Expo Router screens: `sign-in`, `queue`, `draft/[id]`, `profile`. Design rules t
 | Direct Meta publishing | direct Instagram/Facebook posting (#234), not offered yet | feasibility checked 2026-11-05; stub and fake adapter built behind the existing `SchedulerAdapter`; OAuth connect/disconnect, encrypted Page tokens and one target per business built; **worker publishing, the JPEG variant and the `/connections` setup screen built and tested with a fake client**; live Graph client built 2026-12-09; **first live Facebook Page post passed on dev 2026-12-24** in Meta's Development mode, Instagram not tested live; app review and business verification are owner tasks |
 | Google Business Profile | review sync (#46) | shipped; live test passed 2026-11-27; off unless `GOOGLE_REVIEW_SYNC=1`; live REST client, owner connect/location picker/status UI and worker schedule built; paid plans only |
 | Google Business Profile | performance metrics on the Results card (#323) | shipped; storage, worker tick, offline client and the daily chart built behind `GOOGLE_PERFORMANCE_SYNC=1` (also needs `GOOGLE_REVIEW_SYNC=1`); owner live test passed on dev (all four metrics, data one day behind) |
-| Google Business Profile posts | local posts (#312) | feasibility done 2026-11-29: v4 endpoint live, `business.manage` covers it; offline create/get client only, no UI, route, worker or live post; see [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29) |
+| Google Business Profile posts | local posts (#312) | "Post to Google" button, route and worker step built and tested with a fake; off unless `POSTING_MODE` is set; no live post yet; see [integrations.md](integrations.md#google-business-profile-posts-312--checked-2026-11-29) |
 | Apify | owner's own Google reviews, removable stopgap (#232) | client proven with one live run; full flow tested with the fake adapter only; hidden without `APIFY_TOKEN`; Google can block scraping at any time |
 
 ### Direct Meta publishing (#234): feasibility, 2026-11-05
