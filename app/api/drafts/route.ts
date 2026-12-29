@@ -27,6 +27,7 @@ async function handleGET(req: NextRequest) {
       j.state AS job_state,j.error_code,j.manual_retries,s.state AS provider_state,
       s.provider AS posting_provider,s.mode AS posting_mode,s.error_code AS posting_error_code,s.external_link AS posting_link,s.sent_at::text AS posting_sent_at,
       g.state AS google_state,g.error_code AS google_error_code,g.search_url AS google_link,
+      COALESCE(g.caption_text<>d.caption_text OR g.image_path IS DISTINCT FROM d.image_path,false) AS google_outdated,
       (SELECT json_agg(e ORDER BY e.id) FROM (SELECT id,action,reason,actor_id,from_status,to_status,at FROM draft_events WHERE draft_id=d.id ORDER BY id DESC LIMIT 20) e) AS history
      FROM draft_posts d LEFT JOIN reviews r ON r.id=d.review_id AND r.business_id=d.business_id
      LEFT JOIN generation_jobs j ON j.draft_id=d.id

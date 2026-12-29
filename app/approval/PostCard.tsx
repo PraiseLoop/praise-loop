@@ -27,7 +27,7 @@ export type Draft = {
   rating?: number | null; author_name?: string | null; reviewed_at?: string | null; source?: string | null; source_url?: string | null;
   provider_state?: string | null; job_state?: string | null; error_code?: string | null;
   posting_mode?: string | null; posting_error_code?: string | null; posting_link?: string | null; posting_sent_at?: string | null;
-  google_available?: boolean; google_state?: string | null; google_error_code?: string | null; google_link?: string | null;
+  google_available?: boolean; google_state?: string | null; google_error_code?: string | null; google_link?: string | null; google_outdated?: boolean;
   review_id: number | null;
   quote_text: string;
   caption_text: string;

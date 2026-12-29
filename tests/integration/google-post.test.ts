@@ -231,6 +231,45 @@ async function main() {
       clock = Date.now();
       await clear();
 
+      // Turning the gate off must not leave a sent post "checking" for ever.
+      const orphan = await seed();
+      g = fakeGoogle();
+      await ask(orphan); await tick(g.client);
+      clock += GOOGLE_POST_GIVE_UP_MS + 60_000;
+      await tick(g.client, "off");
+      assert.equal((await row(orphan)).state, "unknown");
+      assert.equal(g.fake.polls, 0);
+      clock = Date.now();
+      await clear();
+
+      // Without an https address Google cannot fetch the image, so nothing is offered.
+      const plain = await seed();
+      const http = { ...ENV, NEXTAUTH_URL: "http://localhost:3000" };
+      assert.equal(await googlePostingAvailable(plain.owner, plain.businessId, http), false);
+      assert.equal((await requestGooglePost(plain.owner, plain.draftId, plain.version, { env: http })).status, 503);
+
+      // A request that ran out of time while waiting on a rate limit says so.
+      const slow = await seed();
+      g = fakeGoogle({ createError: new GoogleApiError(429, "google_http_429", 3_600_000) });
+      await ask(slow); await tick(g.client);
+      clock += GOOGLE_POST_LATE_MS + 60_000;
+      await tick(g.client);
+      assert.equal((await row(slow)).error_code, "rate_limited");
+      clock = Date.now();
+      await clear();
+
+      // Consent revoked while Google is still checking: ask for a reconnect and let the owner look.
+      const lost = await seed();
+      g = fakeGoogle();
+      await ask(lost); await tick(g.client);
+      g.fake.refreshError = new GoogleApiError(400, "invalid_grant");
+      clock += 2 * 60_000;
+      await tick(g.client);
+      assert.equal((await row(lost)).state, "unknown");
+      assert.equal((await c.query("SELECT status FROM google_connections WHERE business_id=$1", [lost.businessId])).rows[0].status, "revoked");
+      clock = Date.now();
+      await clear();
+
       // The route: owner only, explicit confirmation, and the drafts list carries the status.
       const web = await seed(), other = await seed();
       const { POST } = require("../../app/api/drafts/google-post/route");
@@ -244,6 +283,10 @@ async function main() {
       const listed = await (await list(new NextRequest(`https://app.example.invalid/api/drafts?businessId=${web.businessId}`, { headers: { cookie: `next-auth.session-token=${web.session}` } }))).json();
       assert.equal(listed.drafts[0].google_available, true);
       assert.equal(listed.drafts[0].google_state, "queued");
+      assert.equal(listed.drafts[0].google_outdated, false);
+      await c.query("UPDATE draft_posts SET caption_text='Edited since' WHERE id=$1", [web.draftId]);
+      const edited = await (await list(new NextRequest(`https://app.example.invalid/api/drafts?businessId=${web.businessId}`, { headers: { cookie: `next-auth.session-token=${web.session}` } }))).json();
+      assert.equal(edited.drafts[0].google_outdated, true);
       assert.equal(JSON.stringify(listed).includes("image_token_hash"), false);
     });
   } finally {

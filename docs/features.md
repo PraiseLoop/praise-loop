@@ -1514,7 +1514,9 @@ nothing is queued any other way.
   not sure". An unproven outcome is never resent; the owner checks their profile and says
   which it was.
 - The draft stays **approved** and in Ready to post, so it can still be shared to
-  Instagram or Facebook. Once live it cannot be sent to Google again. A Google post does
+  Instagram or Facebook. Once shared, it moves to Schedule → Past, which keeps the Google
+  status and the "which was it" buttons. Once live it cannot be sent to Google again; if it
+  is edited afterwards the card says an earlier version was posted. A Google post does
   not yet count as posted on the Results page.
 - `draft` mode runs the checks and sends nothing.
 - The image uses the tokenized `/api/public-media` link, revoked when the post settles.

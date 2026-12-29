@@ -4,6 +4,8 @@ export type GooglePostFields = {
   google_state?: string | null;
   google_error_code?: string | null;
   google_link?: string | null;
+  /** The post was edited or remade after it was sent. */
+  google_outdated?: boolean;
 };
 
 export type GooglePostView = {
@@ -41,7 +43,7 @@ export function googlePostView(draft: GooglePostFields): GooglePostView | null {
     case "processing":
       return view("Google is checking your post", "It will show on your profile once Google approves it.");
     case "live":
-      return view("Posted to Google", null, { link: httpsLink(draft.google_link) });
+      return view(draft.google_outdated ? "An earlier version was posted to Google" : "Posted to Google", null, { link: httpsLink(draft.google_link) });
     case "rejected":
       return view("Google didn’t publish this post", "It didn’t pass Google’s content rules. You can edit it and try again.", { canPost: true });
     case "drafted":

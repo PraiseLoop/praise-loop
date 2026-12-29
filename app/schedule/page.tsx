@@ -61,7 +61,8 @@ export default function SchedulePage() {
       const data = await response.json();
       const done: Record<string, string> = {
         "/api/posting-slots/cancel": "Cancelled. It’s back in Approved.",
-        "/api/posting-slots/resolve": "Thanks — noted."
+        "/api/posting-slots/resolve": "Thanks — noted.",
+          "/api/drafts/google-post": "Thanks — noted."
       };
       setMessage(response.ok
         ? (path === "/api/drafts/status" && extra.status === "draft" ? "Back in your approval queue" : done[path] ?? data.message ?? "Saved")
